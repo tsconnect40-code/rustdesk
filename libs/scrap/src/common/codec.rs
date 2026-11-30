@@ -269,7 +269,9 @@ impl Encoder {
         let preference = most_frequent.enum_value_or(PreferCodec::Auto);
 
         // auto: h265 > h264 > av1/vp9/vp8
-        let av1_test = Config::get_option(base::config::keys::OPTION_AV1_TEST) != "N";
+        // tsconnect build: when no hardware encoder is usable, auto uses VP9 rather
+        // than AV1 (software AV1 adds encode latency); AV1 can still be picked by hand.
+        let av1_test = false;
         let mut auto_codec = if av1_useable && av1_test {
             CodecFormat::AV1
         } else {

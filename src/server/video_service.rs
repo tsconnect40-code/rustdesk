@@ -72,6 +72,8 @@ const DXGI_RECOVERY_LIMIT: usize = 3;
 const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
 #[cfg(windows)]
 const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
+#[cfg(windows)]
+const TS_GDI_FALLBACK_AFTER: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 struct DxgiRecoveryState {
@@ -906,10 +908,19 @@ fn run(vs: VideoService) -> ResultType<()> {
                     .unwrap_or(true)
                 {
                     if try_gdi > 0 && !c.is_gdi() {
-                        if try_gdi > 3 {
+                        // tsconnect build: a still screen can leave DXGI without a new
+                        // frame for a moment, so only give up on it after TS_GDI_FALLBACK_AFTER.
+                        if try_gdi > 3 && start.elapsed() >= TS_GDI_FALLBACK_AFTER {
                             c.set_gdi();
-                            try_gdi = 0;
                             log::info!("No image, fall back to gdi");
+                            log::info!(
+                                "tsconnect gdi fallback: display {display_idx} {}x{}, no dxgi frame for {}ms, {} empty polls",
+                                c.width,
+                                c.height,
+                                start.elapsed().as_millis(),
+                                try_gdi
+                            );
+                            try_gdi = 0;
                         }
                         try_gdi += 1;
                     }
@@ -1336,6 +1347,13 @@ fn handle_one_frame(
                     bail!("SWITCH");
                 }
             }
+            #[cfg(not(target_os = "android"))]
+            if encoder.is_hardware() && ts_hw_fail_burst(Instant::now()) {
+                *encode_fail_counter = 0;
+                encoder.disable();
+                log::error!("switch due to repeated encoding fails within {TS_HW_FAIL_WINDOW:?}, error: {e:?}");
+                bail!("SWITCH");
+            }
             match e.to_string().as_str() {
                 scrap::codec::ENCODE_NEED_SWITCH => {
                     encoder.disable();
@@ -1350,6 +1368,59 @@ fn handle_one_frame(
         send_conn_ids,
         vpx_no_output,
     })
+}
+
+#[cfg(not(target_os = "android"))]
+const TS_HW_FAIL_WINDOW: Duration = Duration::from_secs(30);
+#[cfg(not(target_os = "android"))]
+const TS_HW_FAIL_LIMIT: usize = 3;
+
+// tsconnect build: a hardware encoder that fails now and then, with successes in
+// between, never reaches the consecutive-failure limit and keeps stalling frames.
+// Count failures per video thread within a time window instead.
+#[cfg(not(target_os = "android"))]
+fn ts_hw_fail_burst(now: Instant) -> bool {
+    use std::{cell::RefCell, collections::VecDeque};
+    thread_local! {
+        static FAILS: RefCell<VecDeque<Instant>> = RefCell::new(VecDeque::new());
+    }
+    FAILS.with(|fails| {
+        let mut fails = fails.borrow_mut();
+        while fails
+            .front()
+            .map_or(false, |t| now.duration_since(*t) > TS_HW_FAIL_WINDOW)
+        {
+            fails.pop_front();
+        }
+        fails.push_back(now);
+        if fails.len() >= TS_HW_FAIL_LIMIT {
+            fails.clear();
+            true
+        } else {
+            false
+        }
+    })
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod ts_hw_fail_tests {
+    use super::*;
+
+    #[test]
+    fn scattered_failures_within_window_trigger_switch() {
+        let t0 = Instant::now();
+        assert!(!ts_hw_fail_burst(t0));
+        assert!(!ts_hw_fail_burst(t0 + Duration::from_secs(5)));
+        assert!(ts_hw_fail_burst(t0 + Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn failures_far_apart_do_not_trigger_switch() {
+        let t0 = Instant::now();
+        assert!(!ts_hw_fail_burst(t0));
+        assert!(!ts_hw_fail_burst(t0 + Duration::from_secs(40)));
+        assert!(!ts_hw_fail_burst(t0 + Duration::from_secs(80)));
+    }
 }
 
 #[inline]
