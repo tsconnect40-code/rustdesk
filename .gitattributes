@@ -1,1 +1,3 @@
 * text=auto
+# tsconnect build: bash scripts must keep LF line endings to run in Git Bash.
+ts-tools/*.sh text eol=lf
