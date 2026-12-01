@@ -21,6 +21,7 @@ import 'package:flex_color_picker/flex_color_picker.dart';
 import '../../common.dart';
 import 'dialog.dart';
 import 'login.dart';
+import 'ts_import_devices.dart';
 
 final hideAbTagsPanel = false.obs;
 
@@ -424,6 +425,8 @@ class _AddressBookState extends State<AddressBook> {
     final canWrite = gFFI.abModel.current.canWrite();
     final items = [
       if (canWrite) getEntry(translate("Add ID"), addIdToCurrentAb),
+      if (canWrite && gFFI.abModel.legacyMode.value)
+        getEntry('서버에서 가져오기', () => tsImportDevices(context)),
       if (canWrite) getEntry(translate("Add Tag"), abAddTag),
       getEntry(translate("Unselect all tags"), gFFI.abModel.unsetSelectedTags),
       if (gFFI.abModel.legacyMode.value)

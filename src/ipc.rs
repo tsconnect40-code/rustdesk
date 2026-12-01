@@ -1202,11 +1202,12 @@ async fn handle(data: Data, stream: &mut Connection) {
         }
         #[cfg(windows)]
         Data::ControlledSessionCount(_) => {
+            // tsconnect build: count logged-in sessions only, so a wrong-password
+            // attempt does not turn the tray icon orange.
+            let count = crate::server::AUTHED_CONNS.lock().unwrap().len();
             allow_err!(
                 stream
-                    .send(&Data::ControlledSessionCount(
-                        crate::Connection::alive_conns().len()
-                    ))
+                    .send(&Data::ControlledSessionCount(count))
                     .await
             );
         }

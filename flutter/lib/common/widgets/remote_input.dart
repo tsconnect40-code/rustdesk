@@ -528,7 +528,7 @@ class _RawTouchGestureDetectorRegionState
       if (_tsTwoMode == 0) {
         _tsTwoAccum += d.focalPointDelta;
         if (_tsThree.twoHoldArmed) {
-          // held still ~1s first: move/zoom the canvas, no PC scroll
+          // held still ~0.6s first: move/zoom the canvas, no PC scroll
           _tsTwoMode = 3;
           _scale = d.scale;
         } else if ((d.scale - 1).abs() > 0.08) {
@@ -564,6 +564,8 @@ class _RawTouchGestureDetectorRegionState
       // mobile
       ffi.canvasModel.updateScale(d.scale / _scale, d.focalPoint);
       _scale = d.scale;
+      // tsconnect: a plain pinch only zooms; moving the canvas needs the two-finger hold (mode 3)
+      if (_tsMobile && _tsTwoMode == 2) return;
       ffi.canvasModel.panX(d.focalPointDelta.dx);
       ffi.canvasModel.panY(d.focalPointDelta.dy);
     }

@@ -22,6 +22,10 @@ const kTsAutoLogin = 'ts-auto-login';
 /// Last account name, to prefill the login box after a logout.
 const kTsLastUser = 'ts-last-user';
 
+/// Show the small "someone connected / session ended" notification on this
+/// (receiving) PC. Off by default: no toast unless the user turns it on.
+const kTsConnectNotify = 'ts-connect-notify';
+
 bool tsLocalFlag(String key) => bind.mainGetLocalOption(key: key) == 'Y';
 Future<void> tsSetLocalFlag(String key, bool v) =>
     bind.mainSetLocalOption(key: key, value: v ? 'Y' : 'N');

@@ -354,7 +354,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
             decoration: deco('영구 비밀번호 확인'),
           ).marginOnly(bottom: 6),
           Text(
-            'PC 이름은 주소록과 관리 화면에 보이는 이름이에요. 비우면 컴퓨터 이름을 써요.\n'
+            'PC 이름을 넣으면 계정에서 "서버에서 가져오기"로 이 PC를 추가할 수 있어요. 비우면 관리 화면에만 컴퓨터 이름으로 보여요.\n'
             '비밀번호를 넣으면 사람이 없어도 이 비밀번호로 접속할 수 있어요. 비우면 매번 수락해야 해요.',
             style: TextStyle(fontSize: 12, color: Colors.grey[600]),
           ),

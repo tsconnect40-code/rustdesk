@@ -58,6 +58,9 @@ fn make_tray() -> hbb_common::ResultType<()> {
         let rgba = image.into_raw();
         (rgba, width, height)
     };
+    #[cfg(windows)]
+    let ts_active_icon =
+        tray_icon::Icon::from_rgba(ts_tint_active(&icon_rgba), icon_width, icon_height).ok();
     let icon = tray_icon::Icon::from_rgba(icon_rgba, icon_width, icon_height)
         .context("Failed to open icon")?;
 
@@ -287,6 +290,15 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         .unwrap()
                         .as_mut()
                         .map(|t| t.set_tooltip(Some(tooltip(count))));
+                    // tsconnect build: orange tray icon while someone is connected.
+                    if let Some(active) = &ts_active_icon {
+                        let next = if count > 0 { active.clone() } else { icon.clone() };
+                        _tray_icon
+                            .lock()
+                            .unwrap()
+                            .as_mut()
+                            .map(|t| t.set_icon(Some(next)));
+                    }
                 }
                 _ => {}
             }
@@ -327,6 +339,49 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
             }
         }
         hbb_common::sleep(1.).await;
+    }
+}
+
+/// tsconnect build: the "someone is connected" tray icon. The icon is a flat
+/// background with white artwork, so each pixel is re-mixed between the new
+/// background colour and white by how far it was from the old background,
+/// which keeps the anti-aliased edges.
+#[cfg(any(windows, test))]
+fn ts_tint_active(rgba: &[u8]) -> Vec<u8> {
+    const TO: [f32; 3] = [234.0, 88.0, 12.0];
+    let mut hist = [0usize; 256];
+    for p in rgba.chunks_exact(4).filter(|p| p[3] == 255) {
+        hist[p[0] as usize] += 1;
+    }
+    let base = (0..256).max_by_key(|&i| hist[i]).unwrap_or(0) as f32;
+    let mut out = rgba.to_vec();
+    for p in out.chunks_exact_mut(4) {
+        let t = if base >= 255.0 {
+            1.0
+        } else {
+            ((p[0] as f32 - base) / (255.0 - base)).clamp(0.0, 1.0)
+        };
+        for i in 0..3 {
+            p[i] = (TO[i] + (255.0 - TO[i]) * t).round() as u8;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod ts_tint_tests {
+    #[test]
+    fn background_turns_orange_and_white_stays_white() {
+        let px = [
+            37, 99, 235, 255, // background
+            37, 99, 235, 255, // background
+            255, 255, 255, 255, // artwork
+            0, 0, 0, 0, // transparent corner
+        ];
+        let out = super::ts_tint_active(&px);
+        assert_eq!(&out[0..4], &[234, 88, 12, 255]);
+        assert_eq!(&out[8..12], &[255, 255, 255, 255]);
+        assert_eq!(out[15], 0);
     }
 }
 

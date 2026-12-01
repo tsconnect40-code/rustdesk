@@ -269,7 +269,7 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
         CLIENTS.write().unwrap().insert(id, client.clone());
         #[cfg(windows)]
         {
-            if authorized && !from_switch {
+            if authorized && !from_switch && ts_notify_on() {
                 ts_toast(&ts_connect_text(&client));
             }
         }
@@ -296,7 +296,7 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
                 .get(&id)
                 .map(|c| c.authorized && !c.disconnected)
                 .unwrap_or(false);
-            if was_active {
+            if was_active && ts_notify_on() {
                 ts_toast("원격 접속이 끝났어요");
             }
         }
@@ -373,6 +373,14 @@ pub fn check_click_time(id: i32) {
     if let Some(client) = CLIENTS.read().unwrap().get(&id) {
         allow_err!(client.tx.send(Data::ClickTime(0)));
     };
+}
+
+/// tsconnect build: the connect/disconnect notification is off by default; the
+/// receiving PC turns it on in settings. Read from the file because this cm
+/// process can outlive a settings change made in the main window.
+#[cfg(windows)]
+fn ts_notify_on() -> bool {
+    hbb_common::config::LocalConfig::get_option_from_file("ts-connect-notify") == "Y"
 }
 
 /// tsconnect build: small, silent Windows notification for incoming sessions.

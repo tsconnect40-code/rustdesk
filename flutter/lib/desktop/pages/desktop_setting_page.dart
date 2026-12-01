@@ -487,6 +487,14 @@ class _GeneralState extends State<_General> {
               optGetter: () => tsLocalFlag(kTsAutoLogin),
               optSetter: (k, v) => tsSetLocalFlag(k, v),
             ),
+            _OptionCheckBox(
+              context,
+              '누가 이 PC에 접속·해제할 때 화면 구석에 알림 띄우기',
+              kTsConnectNotify,
+              isServer: false,
+              optGetter: () => tsLocalFlag(kTsConnectNotify),
+              optSetter: (k, v) => tsSetLocalFlag(k, v),
+            ),
           ]),
         if (!isWeb) hwcodec(),
         if (!isWeb) audio(context),
@@ -594,8 +602,9 @@ class _GeneralState extends State<_General> {
   Widget other() {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
-    final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+    // tsconnect build: the official auto update is off; TS updates are ordered
+    // from the admin page instead.
+    final showAutoUpdate = false;
     final children = <Widget>[
       if (!isWeb && !incomingOnly)
         _OptionCheckBox(context, 'Confirm before closing multiple tabs',

@@ -244,6 +244,11 @@ async fn start_hbbs_sync_async() {
                 v["id"] = json!(id);
                 v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
                 v["ver"] = json!(hbb_common::get_version_number(crate::VERSION));
+                // tsconnect build: lets the admin page show each PC's build.
+                #[cfg(windows)]
+                {
+                    v["ts_build"] = json!(crate::updater::ts::current_build());
+                }
                 if !conns.is_empty() {
                     v["conns"] = json!(conns);
                 }
@@ -264,6 +269,11 @@ async fn start_hbbs_sync_async() {
                                 if let Ok(conns) = serde_json::from_value::<Vec<i32>>(conns) {
                                     SENDER.lock().unwrap().send(conns).ok();
                                 }
+                        }
+                        // tsconnect build: signed update ordered from the admin page.
+                        #[cfg(windows)]
+                        if let Some(update) = rsp.remove("ts_update") {
+                            crate::updater::ts::handle(update);
                         }
                         if let Some(strategy) = rsp.remove("strategy") {
                             if let Ok(strategy) = serde_json::from_value::<StrategyOptions>(strategy) {
