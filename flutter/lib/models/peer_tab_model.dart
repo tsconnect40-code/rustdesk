@@ -8,6 +8,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
 import '../common.dart';
+import '../common/ts_home.dart';
 import 'model.dart';
 
 enum PeerTabIndex {
@@ -39,13 +40,17 @@ class PeerTabModel with ChangeNotifier {
   ];
   List<bool> isEnabled = List.from([
     true,
-    true,
+    // tsconnect build: home is "내 PC | 최근" only (TS-HOME-설계.md); favorites
+    // live on one device and overlap 내 PC.
+    !kTsHome,
     // tsconnect build: no LAN discovery / device-group tabs on desktop.
-    !isWeb &&
+    !kTsHome &&
+        !isWeb &&
         !isDesktop &&
         bind.mainGetLocalOption(key: "disable-discovery-panel") != "Y",
     !(bind.isDisableAb() || bind.isDisableAccount()),
-    !isDesktop &&
+    !kTsHome &&
+        !isDesktop &&
         !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
@@ -116,7 +121,7 @@ class PeerTabModel with ChangeNotifier {
     }
     // init currentTab
     // tsconnect build: desktop always opens on the address book.
-    _currentTab = isDesktop
+    _currentTab = isDesktop || kTsHome
         ? PeerTabIndex.ab.index
         : int.tryParse(bind.getLocalFlutterOption(k: kOptionPeerTabIndex)) ??
             0;

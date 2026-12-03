@@ -10,6 +10,7 @@ import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/common/widgets/login.dart';
 import 'package:flutter_hbb/common/ts_mode.dart';
+import 'package:flutter_hbb/common/ts_home.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
@@ -63,15 +64,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    // tsconnect build: logged in, the home is one column (this PC's ID moves to
+    // a chip in the top bar); logged out keeps ID and password on the left.
     return _buildBlock(
-        child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
-      ],
-    ));
+        child: Obx(() => kTsHome && !isIncomingOnly && gFFI.userModel.isLogin
+            ? buildRightPane(context)
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  buildLeftPane(context),
+                  if (!isIncomingOnly) const VerticalDivider(width: 1),
+                  if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
+                ],
+              )));
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -188,7 +193,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       // tsconnect build: connecting out needs an account; receiving does not.
       child: Obx(() => gFFI.userModel.isLogin
           ? Column(children: [
-              _buildTsAccountBar(context),
+              if (!kTsHome) _buildTsAccountBar(context),
               Expanded(child: ConnectionPage()),
             ])
           : Column(children: [

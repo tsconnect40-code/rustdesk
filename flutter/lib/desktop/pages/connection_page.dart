@@ -18,7 +18,9 @@ import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
+import '../../common/ts_home.dart';
 import '../../models/platform_model.dart';
+import '../widgets/ts_home_header.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 
 class OnlineStatusWidget extends StatefulWidget {
@@ -304,6 +306,20 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    // tsconnect build: logged-in home = top bar (search/ID, this PC, account),
+    // "내 PC | 최근", status bar. The window handling of this page stays.
+    if (kTsHome && gFFI.userModel.isLogin) {
+      return Column(
+        children: [
+          const TsHomeHeader()
+              .paddingOnly(left: 14, right: 10, top: 12, bottom: 10),
+          const Divider(height: 1),
+          Expanded(child: PeerTabPage().paddingOnly(left: 12, top: 4)),
+          if (!isOutgoingOnly) const Divider(height: 1),
+          if (!isOutgoingOnly) const TsHomeStatusBar(),
+        ],
+      );
+    }
     return Column(
       children: [
         Expanded(

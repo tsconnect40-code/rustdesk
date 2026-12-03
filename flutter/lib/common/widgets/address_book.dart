@@ -19,6 +19,8 @@ import 'package:get/get.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 
 import '../../common.dart';
+import '../ts_mode.dart';
+import '../ts_home.dart';
 import 'dialog.dart';
 import 'login.dart';
 import 'ts_import_devices.dart';
@@ -76,6 +78,8 @@ class _AddressBookState extends State<AddressBook> {
   Widget _buildAddressBookLandscape() {
     return Row(
       children: [
+        // tsconnect build: the tag side panel is replaced by the filter row.
+        if (!kTsHome)
         Offstage(
             offstage: hideAbTagsPanel.value,
             child: Container(
@@ -114,6 +118,7 @@ class _AddressBookState extends State<AddressBook> {
     const padding = 8.0;
     return Column(
       children: [
+        if (!kTsHome)
         Offstage(
             offstage: hideAbTagsPanel.value,
             child: Container(
@@ -356,13 +361,91 @@ class _AddressBookState extends State<AddressBook> {
     });
   }
 
+  /// tsconnect build: "[전체] [● 회사] [+ 태그]   ☐ 켜진 PC만" above the cards
+  /// (replaces the tag side panel; tag chips keep their rename/color/delete menu).
+  Widget _buildTsFilterRow() {
+    return Obx(() {
+      final tags = gFFI.abModel.currentAbTags.toList();
+      final selected = gFFI.abModel.selectedTags;
+      final canWrite = gFFI.abModel.current.canWrite();
+      final onlineOnly = tsOnlineOnly.value == 'Y';
+      final theme = Theme.of(context);
+      final muted = theme.textTheme.bodySmall?.color;
+      Widget chip(String label, bool active, VoidCallback onTap) => InkWell(
+            borderRadius: BorderRadius.circular(99),
+            onTap: onTap,
+            child: Container(
+              margin: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: active ? theme.colorScheme.primary.withOpacity(0.12) : null,
+                border: Border.all(
+                    color: active ? theme.colorScheme.primary : theme.dividerColor),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(label, style: const TextStyle(fontSize: 12)),
+            ),
+          );
+      return Row(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              if (tags.isNotEmpty)
+                chip('전체', selected.isEmpty, gFFI.abModel.unsetSelectedTags),
+              for (final t in tags)
+                AddressBookTag(
+                    name: t,
+                    tags: selected,
+                    onTap: () {
+                      if (selected.contains(t)) {
+                        selected.remove(t);
+                      } else {
+                        selected.add(t);
+                      }
+                    },
+                    showActionMenu: canWrite),
+              if (canWrite) chip('+ 태그', false, abAddTag),
+            ]),
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => tsSetOnlineOnly(!onlineOnly),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(onlineOnly ? Icons.check_box : Icons.check_box_outline_blank,
+                  size: 16, color: onlineOnly ? theme.colorScheme.primary : muted),
+              const SizedBox(width: 4),
+              Text('켜진 PC만', style: TextStyle(fontSize: 12, color: muted)),
+            ]),
+          ),
+        ),
+      ]).marginOnly(bottom: 8, right: 12);
+    });
+  }
+
+  Widget _tsWithFilterRow(Widget view) => kTsHome
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [_buildTsFilterRow(), Expanded(child: view)],
+        )
+      : view;
+
   Widget _buildPeersViews() {
     return Expanded(
-      child: Align(
+      child: _tsWithFilterRow(Align(
           alignment: Alignment.topLeft,
           child: AddressBookPeersView(
             menuPadding: widget.menuPadding,
-          )),
+            // tsconnect build: "+ PC 추가" card -> server list or ID.
+            addCardBuilder: gFFI.abModel.current.canWrite()
+                ? (isPortrait) => tsAddCard(isPortrait, () => tsShowAddChoice(
+                    onServer: () => tsImportDevices(context),
+                    onId: addIdToCurrentAb))
+                : null,
+          ))),
     );
   }
 
@@ -425,17 +508,15 @@ class _AddressBookState extends State<AddressBook> {
     final canWrite = gFFI.abModel.current.canWrite();
     final items = [
       if (canWrite) getEntry(translate("Add ID"), addIdToCurrentAb),
-      if (canWrite && gFFI.abModel.legacyMode.value)
-        getEntry('서버에서 가져오기', () => tsImportDevices(context)),
       if (canWrite) getEntry(translate("Add Tag"), abAddTag),
       getEntry(translate("Unselect all tags"), gFFI.abModel.unsetSelectedTags),
       if (gFFI.abModel.legacyMode.value)
         sortMenuItem(), // It's already sorted after pulling down
       if (canWrite) syncMenuItem(),
       filterMenuItem(),
-      if (!gFFI.abModel.legacyMode.value && canWrite)
+      if (kTsWebConsole && !gFFI.abModel.legacyMode.value && canWrite)
         MenuEntryDivider<String>(),
-      if (!gFFI.abModel.legacyMode.value && canWrite)
+      if (kTsWebConsole && !gFFI.abModel.legacyMode.value && canWrite)
         getEntry(translate("ab_web_console_tip"), () async {
           final url = await bind.mainGetApiServer();
           if (await canLaunchUrlString(url)) {

@@ -16,6 +16,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../common.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
+import '../ts_home.dart';
 import 'peer_card.dart';
 
 typedef PeerFilter = bool Function(Peer peer);
@@ -62,22 +63,27 @@ RxString get peerSort {
 }
 
 // list for listener
-RxList<RxString> get obslist => [peerSearchText, peerSort].obs;
+RxList<RxString> get obslist => [peerSearchText, peerSort, tsOnlineOnly].obs;
 
 final peerSearchTextController =
     TextEditingController(text: peerSearchText.value);
+
+/// tsconnect build: an extra card after the peers (the address book's "+ PC 추가").
+typedef TsAddCardBuilder = Widget Function(bool isPortrait);
 
 class _PeersView extends StatefulWidget {
   final Peers peers;
   final PeerFilter? peerFilter;
   final PeerCardBuilder peerCardBuilder;
   final PeerTabIndex peerTabIndex;
+  final TsAddCardBuilder? addCardBuilder;
 
   const _PeersView(
       {required this.peers,
       required this.peerCardBuilder,
       required this.peerTabIndex,
       this.peerFilter,
+      this.addCardBuilder,
       Key? key})
       : super(key: key);
 
@@ -205,6 +211,12 @@ class _PeersViewState extends State<_PeersView>
                     color: Theme.of(context).tabBarTheme.labelColor,
                   ),
                 ),
+                if (widget.addCardBuilder != null)
+                  SizedBox(
+                          width: 220,
+                          height: 140,
+                          child: widget.addCardBuilder!(false))
+                      .paddingOnly(top: 16),
               ],
             ),
           );
@@ -260,35 +272,60 @@ class _PeersViewState extends State<_PeersView>
                   : Container(child: visibilityChild);
             }
 
+            // tsconnect build: the "+" card goes last, sized like a peer card
+            // in the current view; hidden while searching.
+            final addCard = widget.addCardBuilder != null &&
+                filters[0].value.toString().isEmpty;
+            final itemCount = peers.length + (addCard ? 1 : 0);
+            buildAddCard(bool isPortrait) {
+              final card = widget.addCardBuilder!(isPortrait);
+              return !isPortrait
+                  ? Obx(() => peerCardUiType.value == PeerUiType.list
+                      ? Container(height: 45, child: card)
+                      : peerCardUiType.value == PeerUiType.grid
+                          ? SizedBox(width: 220, height: 140, child: card)
+                          : SizedBox(width: 220, height: 42, child: card))
+                  : SizedBox(height: 50, child: card);
+            }
+
             // We should avoid too many rebuilds. Win10(Some machines) on Flutter 3.19.6.
             // Continious rebuilds of `ListView.builder` will cause memory leak.
             // Simple demo can reproduce this issue.
             final Widget child = Obx(() => stateGlobal.isPortrait.isTrue
                 ? ListView.builder(
-                    itemCount: peers.length,
+                    itemCount: itemCount,
                     itemBuilder: (BuildContext context, int index) {
-                      return buildOnePeer(peers[index], true).marginOnly(
-                          top: index == 0 ? 0 : space / 2, bottom: space / 2);
+                      return (index == peers.length
+                              ? buildAddCard(true)
+                              : buildOnePeer(peers[index], true))
+                          .marginOnly(
+                              top: index == 0 ? 0 : space / 2,
+                              bottom: space / 2);
                     },
                   )
                 : peerCardUiType.value == PeerUiType.list
                     ? ListView.builder(
                         controller: _scrollController,
-                        itemCount: peers.length,
+                        itemCount: itemCount,
                         itemBuilder: (BuildContext context, int index) {
-                          return buildOnePeer(peers[index], false).marginOnly(
-                              right: space,
-                              top: index == 0 ? 0 : space / 2,
-                              bottom: space / 2);
+                          return (index == peers.length
+                                  ? buildAddCard(false)
+                                  : buildOnePeer(peers[index], false))
+                              .marginOnly(
+                                  right: space,
+                                  top: index == 0 ? 0 : space / 2,
+                                  bottom: space / 2);
                         },
                       )
                     : DynamicGridView.builder(
                         gridDelegate: SliverGridDelegateWithWrapping(
                             mainAxisSpacing: space / 2,
                             crossAxisSpacing: space),
-                        itemCount: peers.length,
+                        itemCount: itemCount,
                         itemBuilder: (BuildContext context, int index) {
-                          return buildOnePeer(peers[index], false);
+                          return index == peers.length
+                              ? buildAddCard(false)
+                              : buildOnePeer(peers[index], false);
                         }));
 
             if (updateEvent == UpdateEvent.load) {
@@ -391,6 +428,9 @@ class _PeersViewState extends State<_PeersView>
           break;
       }
     }
+    if (kTsHome && widget.peers.loadEvent == LoadEvent.addressBook) {
+      peers = tsArrangeAbPeers(peers);
+    }
 
     searchText = searchText.trim();
     if (searchText.isEmpty) {
@@ -414,12 +454,14 @@ abstract class BasePeersView extends StatelessWidget {
   final PeerTabIndex peerTabIndex;
   final PeerFilter? peerFilter;
   final PeerCardBuilder peerCardBuilder;
+  final TsAddCardBuilder? addCardBuilder;
 
   const BasePeersView({
     Key? key,
     required this.peerTabIndex,
     this.peerFilter,
     required this.peerCardBuilder,
+    this.addCardBuilder,
   }) : super(key: key);
 
   @override
@@ -446,7 +488,8 @@ abstract class BasePeersView extends StatelessWidget {
         peers: peers,
         peerFilter: peerFilter,
         peerCardBuilder: peerCardBuilder,
-        peerTabIndex: peerTabIndex);
+        peerTabIndex: peerTabIndex,
+        addCardBuilder: addCardBuilder);
   }
 }
 
@@ -513,11 +556,17 @@ class DiscoveredPeersView extends BasePeersView {
 
 class AddressBookPeersView extends BasePeersView {
   AddressBookPeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      TsAddCardBuilder? addCardBuilder})
       : super(
           key: key,
+          addCardBuilder: addCardBuilder,
           peerTabIndex: PeerTabIndex.ab,
+          // tsconnect build: a search looks through all PCs, whatever tag is picked.
           peerFilter: (Peer peer) =>
+              (kTsHome && peerSearchText.value.trim().isNotEmpty) ||
               _hitTag(gFFI.abModel.selectedTags, peer.tags),
           peerCardBuilder: (Peer peer) => AddressBookPeerCard(
             peer: peer,

@@ -26,6 +26,10 @@ const kTsLastUser = 'ts-last-user';
 /// (receiving) PC. Off by default: no toast unless the user turns it on.
 const kTsConnectNotify = 'ts-connect-notify';
 
+/// The address book's "web console" link opens the API server root, which on
+/// our server is the admin login - not useful to users, so it is hidden.
+const kTsWebConsole = false;
+
 bool tsLocalFlag(String key) => bind.mainGetLocalOption(key: key) == 'Y';
 Future<void> tsSetLocalFlag(String key, bool v) =>
     bind.mainSetLocalOption(key: key, value: v ? 'Y' : 'N');

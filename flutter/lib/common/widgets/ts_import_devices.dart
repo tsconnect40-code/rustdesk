@@ -45,6 +45,113 @@ Future<List<_TsDevice>?> _fetchTsDevices() async {
   }
 }
 
+/// The "+ PC 추가" card shown after the address book cards (and alone when the
+/// address book is empty). Tall slots get a big "+", short ones a single row;
+/// on a phone list it looks like the other rows (50x50 tile + text).
+Widget tsAddCard(bool isPortrait, VoidCallback onTap) {
+  return Builder(builder: (context) {
+    final theme = Theme.of(context);
+    final color = theme.textTheme.bodySmall?.color ?? Colors.grey;
+    final label = Text('PC 추가',
+        style: TextStyle(color: color, fontWeight: FontWeight.w600));
+    if (isPortrait) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.dividerColor, width: 1.5),
+              ),
+              child: Icon(Icons.add, size: 28, color: color),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                label,
+                Text('서버 목록에서 고르거나 ID로 추가',
+                    style: TextStyle(fontSize: 11, color: color)),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    return Tooltip(
+      message: '서버 목록에서 고르거나 ID로 추가',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: theme.dividerColor, width: 1.5),
+            ),
+            child: LayoutBuilder(
+              builder: (context, c) => c.maxHeight >= 80
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add, size: 40, color: color),
+                        const SizedBox(height: 4),
+                        label,
+                      ],
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add, size: 20, color: color),
+                        const SizedBox(width: 6),
+                        label,
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+}
+
+/// Asks how to add: from the server list (usual) or by ID.
+void tsShowAddChoice(
+    {required VoidCallback onServer, required VoidCallback onId}) {
+  gFFI.dialogManager.show((setState, close, context) {
+    option(IconData icon, String title, String sub, VoidCallback go) =>
+        ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(sub),
+          onTap: () {
+            close();
+            Future.microtask(go);
+          },
+        );
+    return CustomAlertDialog(
+      title: const Text('PC 추가'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          option(Icons.cloud_download_outlined, '서버 목록에서 고르기',
+              '등록된 PC 중에서 골라 한 번에 추가해요', onServer),
+          option(Icons.keyboard_outlined, 'ID로 직접 추가',
+              'PC의 ID를 알고 있을 때', onId),
+        ],
+      ),
+      actions: [dialogButton('Cancel', onPressed: close, isOutline: true)],
+      onCancel: close,
+    );
+  });
+}
+
 /// Fetch the server device list and let the user add the ones they pick.
 void tsImportDevices(BuildContext context) async {
   if (gFFI.abModel.isCurrentAbFull(true)) {

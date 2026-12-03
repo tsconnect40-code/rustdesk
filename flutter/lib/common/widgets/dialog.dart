@@ -18,6 +18,7 @@ import 'package:flutter_hbb/utils/http_service.dart' as http;
 import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import '../ts_home.dart';
 import 'address_book.dart';
 
 void clientClose(SessionID sessionId, FFI ffi) async {
@@ -2067,6 +2068,7 @@ void editAbTagDialog(
 
   final tags = List.of(gFFI.abModel.currentAbTags);
   var selectedTag = currentTags.obs;
+  final newTagController = TextEditingController();
 
   gFFI.dialogManager.show((setState, close, context) {
     submit() async {
@@ -2075,6 +2077,19 @@ void editAbTagDialog(
       });
       await onSubmit(selectedTag);
       close();
+    }
+
+    // tsconnect build: make a new tag right here and tick it.
+    addNewTag() async {
+      final name = newTagController.text.trim();
+      if (name.isEmpty || name == "Untagged") return;
+      if (!tags.contains(name)) {
+        if (!await tsCreateTag(name)) return;
+        tags.add(name);
+      }
+      if (!selectedTag.contains(name)) selectedTag.add(name);
+      newTagController.clear();
+      setState(() {});
     }
 
     return CustomAlertDialog(
@@ -2100,6 +2115,18 @@ void editAbTagDialog(
                   .toList(growable: false),
             ),
           ),
+          if (kTsHome && gFFI.abModel.current.canWrite())
+            Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: newTagController,
+                  decoration: const InputDecoration(
+                      isDense: true, hintText: '새 태그 이름 (예: 회사)'),
+                  onSubmitted: (_) => addNewTag(),
+                ),
+              ),
+              TextButton(onPressed: addNewTag, child: const Text('만들기')),
+            ]),
           // NOT use Offstage to wrap LinearProgressIndicator
           if (isInProgress) const LinearProgressIndicator(),
         ],

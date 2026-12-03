@@ -24,6 +24,8 @@ import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
+import '../ts_mode.dart';
+import '../ts_home.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
@@ -58,9 +60,12 @@ class _PeerTabPageState extends State<PeerTabPage>
         AddressBook(
           menuPadding: _menuPadding(),
         ),
-        ({dynamic hint}) => gFFI.abModel.pullAb(
-            force: hint == null ? ForcePullAb.listAndCurrent : null,
-            quiet: false)),
+        ({dynamic hint}) {
+          if (kTsHome) tsLoadLastAccess(force: hint == null);
+          return gFFI.abModel.pullAb(
+              force: hint == null ? ForcePullAb.listAndCurrent : null,
+              quiet: false);
+        }),
     _TabEntry(
       MyGroup(
         menuPadding: _menuPadding(),
@@ -74,6 +79,10 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   _PeerTabPageState() {
     _loadLocalOptions();
+    if (kTsHome) {
+      tsLoadLastAccess();
+      Future.delayed(const Duration(seconds: 6), tsMigrateFavoritesOnce);
+    }
   }
 
   void _loadLocalOptions() {
@@ -567,6 +576,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   bool _showWebConsole(PeerTabModel model) =>
+      kTsWebConsole &&
       model.currentTab == PeerTabIndex.ab.index &&
       gFFI.userModel.isLogin &&
       !gFFI.abModel.legacyMode.value &&
@@ -575,7 +585,8 @@ class _PeerTabPageState extends State<PeerTabPage>
   List<Widget> _landscapeRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
     return [
-      const PeerSearchBar().marginOnly(right: 13),
+      // tsconnect build: the home top bar has the search box.
+      if (!kTsHome) const PeerSearchBar().marginOnly(right: 13),
       _createRefresh(
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
@@ -594,7 +605,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         child: _openWebConsole(),
       ),
       Offstage(
-        offstage: model.currentTab != PeerTabIndex.ab.index,
+        offstage: kTsHome || model.currentTab != PeerTabIndex.ab.index,
         child: _toggleTags(),
       ),
     ];
@@ -658,7 +669,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       if (model.currentTabCachedPeers.isNotEmpty) _createMultiSelection(),
       if (model.currentTab != PeerTabIndex.recent.index) PeerSortDropdown(),
       if (_showWebConsole(model)) _openWebConsole(),
-      if (model.currentTab == PeerTabIndex.ab.index) _toggleTags()
+      if (!kTsHome && model.currentTab == PeerTabIndex.ab.index) _toggleTags()
     ];
     final rightWidth = availableWidth -
         searchWidth -
