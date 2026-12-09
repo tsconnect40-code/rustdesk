@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../common.dart';
+import '../common/ts_mode.dart';
 import '../common/formatter/id_formatter.dart';
 import '../desktop/pages/server_page.dart' as desktop;
 import '../desktop/widgets/tabbar_widget.dart';
@@ -34,6 +35,33 @@ class ServerModel with ChangeNotifier {
   bool _clipboardOk = false;
   bool _showElevation = false;
   bool hideCm = false;
+
+  // tsconnect build: the connection manager window stays hidden while
+  // sessions run and shows only when a connection waits for "accept", when
+  // the peer sends a chat message, or when the tray / home screen asks for it
+  // (to disconnect). The orange tray icon is the only sign otherwise.
+  bool _tsShowReq = false;
+  int _tsShowSeen = -1;
+  bool get _tsQuiet => kTsQuietCm && desktopType == DesktopType.cm;
+  bool get _tsWantShow =>
+      !_tsQuiet ||
+      _tsShowReq ||
+      _clients.any((c) => !c.authorized && !c.disconnected);
+  bool get tsCmVisible => (!hideCm || _tsShowReq) && _tsWantShow;
+
+  /// Show the window until the last session ends (chat, user request).
+  void tsRequestShow() => _tsShowReq = true;
+
+  void _tsPollShowRequest() {
+    if (!_tsQuiet) return;
+    final r = bind.cmTsShowCmRequest();
+    if (_tsShowSeen < 0) {
+      _tsShowSeen = r; // a request from before this window started is old
+    } else if (r > _tsShowSeen) {
+      _tsShowSeen = r;
+      _tsShowReq = true;
+    }
+  }
   int _connectStatus = 0; // Rendezvous Server status
   String _verificationMethod = "";
   String _temporaryPasswordLength = "";
@@ -164,7 +192,9 @@ class ServerModel with ChangeNotifier {
           debugPrint("clients not match!");
           updateClientState(res);
         } else {
+          _tsPollShowRequest();
           if (_clients.isEmpty) {
+            _tsShowReq = false;
             hideCmWindow();
             if (_zeroClientLengthCounter++ == 12) {
               // 6 second
@@ -172,7 +202,11 @@ class ServerModel with ChangeNotifier {
             }
           } else {
             _zeroClientLengthCounter = 0;
-            if (!hideCm) showCmWindow();
+            if (tsCmVisible) {
+              showCmWindow();
+            } else if (_tsQuiet) {
+              hideCmWindow();
+            }
           }
         }
       }
@@ -522,7 +556,7 @@ class ServerModel with ChangeNotifier {
     if (desktopType == DesktopType.cm) {
       if (_clients.isEmpty) {
         hideCmWindow();
-      } else if (!hideCm) {
+      } else if (tsCmVisible) {
         showCmWindow();
       }
     }
@@ -566,7 +600,7 @@ class ServerModel with ChangeNotifier {
         _clients.removeAt(index_disconnected);
         tabController.remove(index_disconnected);
       }
-      if (desktopType == DesktopType.cm && !hideCm) {
+      if (desktopType == DesktopType.cm && tsCmVisible) {
         showCmWindow();
       }
       scrollToBottom();
@@ -586,12 +620,12 @@ class ServerModel with ChangeNotifier {
         onTap: () {},
         page: desktop.buildConnectionCard(client)));
     Future.delayed(Duration.zero, () async {
-      if (!hideCm) windowOnTop(null);
+      if (tsCmVisible) windowOnTop(null);
     });
     // Only do the hidden task when on Desktop.
     if (client.authorized && isDesktop) {
       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
-        if (!hideCm) windowManager.minimize();
+        if (tsCmVisible) windowManager.minimize();
         cmHiddenTimer = null;
       });
     }

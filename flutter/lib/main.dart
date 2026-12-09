@@ -25,6 +25,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'common.dart';
 import 'consts.dart';
+import 'common/ts_mode.dart';
 import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
@@ -299,7 +300,8 @@ void runConnectionManagerScreen() async {
   );
   final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
   gFFI.serverModel.hideCm = hide;
-  if (hide) {
+  // tsconnect build: start hidden; ServerModel shows it only when needed.
+  if (hide || kTsQuietCm) {
     await hideCmWindow(isStartup: true);
   } else {
     await showCmWindow(isStartup: true);

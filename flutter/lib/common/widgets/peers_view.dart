@@ -400,6 +400,10 @@ class _PeersViewState extends State<_PeersView>
     if (widget.peerFilter != null) {
       peers = peers.where((peer) => widget.peerFilter!(peer)).toList();
     }
+    if (!isWeb) {
+      final myId = await bind.mainGetMyId();
+      peers = peers.where((peer) => peer.id != myId).toList();
+    }
 
     // fallback to id sorting
     if (!PeerSortType.values.contains(sortedBy)) {

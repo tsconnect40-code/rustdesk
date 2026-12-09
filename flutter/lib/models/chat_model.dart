@@ -380,6 +380,8 @@ class ChatModel with ChangeNotifier {
     }
     if (text.isEmpty) return;
     if (desktopType == DesktopType.cm) {
+      // tsconnect build: keep it up so the quiet CM does not hide the message.
+      session.serverModel.tsRequestShow();
       await showCmWindow();
     }
     String? peerId;

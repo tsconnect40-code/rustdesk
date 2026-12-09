@@ -2626,6 +2626,10 @@ connect(BuildContext context, String id,
     } catch (_) {}
   }
   id = id.replaceAll(' ', '');
+  if (!isWeb && id == await bind.mainGetMyId()) {
+    showToast('지금 사용 중인 이 PC예요. 자기 자신에게는 접속할 수 없어요.');
+    return;
+  }
   final oldId = id;
   id = await bind.mainHandleRelayId(id: id);
   forceRelay = id != oldId || forceRelay;

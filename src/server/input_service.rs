@@ -274,7 +274,9 @@ impl Drop for LockModesHandler {
         }
 
         let mut en = ENIGO.lock().unwrap();
-        if self.caps_lock_changed {
+        // TS: on Windows keep the controller's CapsLock state instead of toggling it back
+        // after every key; the toggle commits Korean IME composition (한 -> ㅎㅏㄴ).
+        if self.caps_lock_changed && !cfg!(windows) {
             en.key_click(enigo::Key::CapsLock);
         }
         if self.num_lock_changed {

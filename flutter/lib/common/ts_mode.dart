@@ -26,6 +26,11 @@ const kTsLastUser = 'ts-last-user';
 /// (receiving) PC. Off by default: no toast unless the user turns it on.
 const kTsConnectNotify = 'ts-connect-notify';
 
+/// Keep the connection manager window hidden on this (receiving) PC unless a
+/// connection waits for "accept" (see ServerModel). Windows: the tray menu
+/// "연결 관리 창 열기" brings it up to disconnect.
+const kTsQuietCm = true;
+
 /// The address book's "web console" link opens the API server root, which on
 /// our server is the admin login - not useful to users, so it is hidden.
 const kTsWebConsole = false;

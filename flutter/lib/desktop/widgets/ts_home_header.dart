@@ -159,7 +159,7 @@ class TsThisPcChip extends StatelessWidget {
             : (compact ? '' : '이 PC $id');
         return Tooltip(
           message: n > 0
-              ? '지금 $n명이 이 PC에 접속해 있어요. 끊기는 연결 관리 창에서 할 수 있어요'
+              ? '지금 $n명이 이 PC에 접속해 있어요. 누르면 연결 관리 창을 열 수 있어요'
               : '이 PC의 ID와 비밀번호',
           child: InkWell(
             borderRadius: BorderRadius.circular(99),
@@ -285,9 +285,20 @@ class _TsThisPcPanel extends StatelessWidget {
                 if (n == 0) return const SizedBox.shrink();
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('지금 $n명 접속 중 · 끊기는 연결 관리 창에서',
-                      style:
-                          const TextStyle(fontSize: 12, color: _kTsSessionColor)),
+                  child: Row(children: [
+                    Text('지금 $n명 접속 중',
+                        style: const TextStyle(
+                            fontSize: 12, color: _kTsSessionColor)),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        bind.mainTsRequestShowCm();
+                      },
+                      child: const Text('연결 관리 창 열기 (끊기)',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                  ]),
                 );
               }),
             ],

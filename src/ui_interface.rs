@@ -258,6 +258,29 @@ pub fn set_local_option(key: String, value: String) {
     LocalConfig::set_option(key.clone(), value);
 }
 
+/// tsconnect build: the connection manager window stays hidden unless a
+/// connection waits for "accept". The tray and the home screen ask it to show
+/// by writing a timestamp to this small file (not LocalConfig: a stale copy in
+/// another process would overwrite the user's settings when saved).
+fn ts_show_cm_file() -> std::path::PathBuf {
+    Config::path("ts-show-cm")
+}
+
+pub fn ts_request_show_cm() {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    std::fs::write(ts_show_cm_file(), ms.to_string()).ok();
+}
+
+pub fn ts_show_cm_request() -> i64 {
+    std::fs::read_to_string(ts_show_cm_file())
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0)
+}
+
 /// Resolve relative avatar path (e.g. "/avatar/xxx") to absolute URL
 /// by prepending the API server address.
 pub fn resolve_avatar_url(avatar: String) -> String {

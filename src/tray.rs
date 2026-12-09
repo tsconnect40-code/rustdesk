@@ -98,10 +98,16 @@ fn make_tray() -> hbb_common::ResultType<()> {
         None
     };
     let open_i = MenuItem::new(translate("Open".to_owned()), true, None);
+    // tsconnect build: the connection manager window is hidden while sessions
+    // run (shown only to accept a connection); this brings it up to disconnect.
+    #[cfg(windows)]
+    let ts_cm_i = MenuItem::new("연결 관리 창 열기 (끊기)", false, None);
+    #[cfg(windows)]
+    tray_menu.append_items(&[&open_i, &ts_cm_i]).ok();
+    #[cfg(not(windows))]
+    tray_menu.append_items(&[&open_i]).ok();
     if let Some(quit_i) = &quit_i {
-        tray_menu.append_items(&[&open_i, quit_i]).ok();
-    } else {
-        tray_menu.append_items(&[&open_i]).ok();
+        tray_menu.append_items(&[quit_i]).ok();
     }
     let tooltip = |count: usize| {
         if count == 0 {
@@ -211,6 +217,11 @@ fn make_tray() -> hbb_common::ResultType<()> {
         }
 
         if let Ok(event) = menu_channel.try_recv() {
+            #[cfg(windows)]
+            if event.id == ts_cm_i.id() {
+                crate::ui_interface::ts_request_show_cm();
+                return;
+            }
             if let Some(quit_i) = &quit_i {
                 #[cfg(windows)]
                 if event.id == quit_i.id() {
@@ -290,6 +301,7 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         .unwrap()
                         .as_mut()
                         .map(|t| t.set_tooltip(Some(tooltip(count))));
+                    ts_cm_i.set_enabled(count > 0);
                     // tsconnect build: orange tray icon while someone is connected.
                     if let Some(active) = &ts_active_icon {
                         let next = if count > 0 { active.clone() } else { icon.clone() };

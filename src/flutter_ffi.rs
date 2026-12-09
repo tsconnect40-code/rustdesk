@@ -2271,6 +2271,16 @@ pub fn cm_login_res(conn_id: i32, res: bool) {
     }
 }
 
+/// tsconnect build: ask the hidden connection manager window to show.
+pub fn main_ts_request_show_cm() {
+    crate::ui_interface::ts_request_show_cm();
+}
+
+/// tsconnect build: time (ms) of the last request to show the CM window.
+pub fn cm_ts_show_cm_request() -> SyncReturn<i64> {
+    SyncReturn(crate::ui_interface::ts_show_cm_request())
+}
+
 pub fn cm_close_connection(conn_id: i32) {
     #[cfg(not(any(target_os = "ios")))]
     crate::ui_cm_interface::close(conn_id);
@@ -2507,6 +2517,9 @@ pub fn main_ts_prepare_receive_only(
         if !name.is_empty() {
             TsConfig::set_option("preset-address-book-alias".to_owned(), name);
         }
+        // --import-config skips a config without a key pair ("Empty source config"),
+        // which is always the case on a PC that never ran TSRemote before.
+        let _ = TsConfig::get_key_pair();
         return SyncReturn(true);
     }
     #[cfg(not(windows))]
