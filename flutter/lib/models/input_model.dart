@@ -858,6 +858,21 @@ class InputModel {
         return KeyEventResult.ignored;
       }
     }
+    // TS: phone volume keys -> PgUp/PgDn (or Up/Down) on the remote PC.
+    if (isMobile &&
+        (e.physicalKey == PhysicalKeyboardKey.audioVolumeUp ||
+            e.physicalKey == PhysicalKeyboardKey.audioVolumeDown)) {
+      final mode = bind.mainGetLocalOption(key: 'ts-volume-keys');
+      if (mode == 'page' || mode == 'arrow') {
+        if (e is KeyDownEvent || e is KeyRepeatEvent) {
+          final up = e.physicalKey == PhysicalKeyboardKey.audioVolumeUp;
+          inputKey(mode == 'arrow'
+              ? (up ? 'VK_UP' : 'VK_DOWN')
+              : (up ? 'VK_PRIOR' : 'VK_NEXT'));
+        }
+        return KeyEventResult.handled;
+      }
+    }
     _syncFlutterShortcutModifiersAfterViewOnly(e.physicalKey);
     if (isWeb && _tryDispatchFlutterShortcut(e)) {
       return KeyEventResult.handled;

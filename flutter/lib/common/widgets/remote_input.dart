@@ -531,7 +531,12 @@ class _RawTouchGestureDetectorRegionState
           // held still ~0.6s first: move/zoom the canvas, no PC scroll
           _tsTwoMode = 3;
           _scale = d.scale;
-        } else if ((d.scale - 1).abs() > 0.08) {
+        } else if (_tsTwoAccum.distance > 14 && (d.scale - 1).abs() < 0.15) {
+          // a swipe whose finger gap drifts a little is still a scroll
+          _tsTwoMode = 1;
+          _tsScroll.update(_tsTwoAccum);
+          return;
+        } else if ((d.scale - 1).abs() > 0.10) {
           _tsTwoMode = 2;
           _scale = 1;
         } else if (_tsTwoAccum.distance > 14) {

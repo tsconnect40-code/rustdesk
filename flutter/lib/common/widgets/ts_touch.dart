@@ -18,6 +18,8 @@ import 'package:flutter_hbb/models/platform_model.dart';
 
 const kTsTouchSpeedKey = 'ts-touch-speed';
 const kTsPalmRejectKey = 'ts-palm-reject';
+// Phone volume keys in a remote session: '' = phone volume (default), 'page' = PgUp/PgDn, 'arrow' = Up/Down.
+const kTsVolumeKeysKey = 'ts-volume-keys';
 const kTsTouchSpeedMin = 50;
 const kTsTouchSpeedMax = 250;
 
@@ -427,7 +429,8 @@ class TsShortcutBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(
-          children: _tsKeys
+          children: <Widget>[const _TsVolumeKeysChip()] +
+              _tsKeys
               .map((k) => Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: OutlinedButton(
@@ -446,6 +449,45 @@ class TsShortcutBar extends StatelessWidget {
                   ))
               .toList(),
         ),
+      ),
+    );
+  }
+}
+
+class _TsVolumeKeysChip extends StatefulWidget {
+  const _TsVolumeKeysChip();
+  @override
+  State<_TsVolumeKeysChip> createState() => _TsVolumeKeysChipState();
+}
+
+class _TsVolumeKeysChipState extends State<_TsVolumeKeysChip> {
+  static const _order = ['', 'page', 'arrow'];
+  static const _labels = {
+    '': '볼륨키: 소리 조절',
+    'page': '볼륨키: PgUp/PgDn',
+    'arrow': '볼륨키: ↑ ↓',
+  };
+  late String _mode = _norm(bind.mainGetLocalOption(key: kTsVolumeKeysKey));
+
+  static String _norm(String v) => _order.contains(v) ? v : '';
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          foregroundColor: _mode == '' ? Colors.grey : MyTheme.accent,
+        ),
+        onPressed: () {
+          TsTouch.lightHaptic();
+          final next = _order[(_order.indexOf(_mode) + 1) % _order.length];
+          bind.mainSetLocalOption(key: kTsVolumeKeysKey, value: next);
+          setState(() => _mode = next);
+        },
+        child: Text(_labels[_mode]!, style: const TextStyle(fontSize: 13)),
       ),
     );
   }

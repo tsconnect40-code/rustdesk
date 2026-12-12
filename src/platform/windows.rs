@@ -3704,6 +3704,10 @@ taskkill /F /IM {app_name}.exe{filter}
             }
             if main_window_sessions.is_empty() {
                 log::info!("No main window process found.");
+            } else if cfg!(windows) {
+                // TS: updates are pushed remotely to unattended PCs; a window popping up
+                // on someone's screen after an update is unwanted. The tray stays.
+                log::info!("tsconnect: main window not restored after update");
             } else {
                 log::info!("Try to restore the main window process...");
                 std::thread::sleep(std::time::Duration::from_millis(2000));
@@ -4107,7 +4111,8 @@ sc start {app_name}
 
 fn run_after_run_cmds(silent: bool) {
     let (_, _, _, exe) = get_install_info();
-    if !silent {
+    // TS: a receive-only PC opens from the tray only; no window after install.
+    if !silent && Config::get_option("ts-receive-only") != "Y" {
         log::debug!("Spawn new window");
         allow_err!(std::process::Command::new("cmd")
             .args(&["/c", "timeout", "/t", "2", "&", &format!("{exe}")])

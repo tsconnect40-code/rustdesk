@@ -225,6 +225,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     gFFI.dialogManager.dismissAll();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: SystemUiOverlay.values);
+    await SystemChrome.setPreferredOrientations([]);
     WakelockManager.disable(_uniqueKey);
     await keyboardSubscription.cancel();
     removeSharedStates(widget.id);
@@ -504,6 +505,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               : getBottomAppBar())
           : Offstage());
 
+  // TS: fixes the screen to landscape or portrait (released when the session ends).
+  void _tsToggleOrientation() {
+    final landscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    SystemChrome.setPreferredOrientations(landscape
+        ? [DeviceOrientation.portraitUp]
+        : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+  }
+
   // Three-finger tap: open or close the soft keyboard.
   void _tsToggleKeyboard() {
     if (!mounted) return;
@@ -592,6 +602,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 Timer(const Duration(milliseconds: 200), () {
                                   gFFI.dialogManager
                                       .resetMobileActionsOverlay(ffi: gFFI);
+                                  // TS: landscape is short; hide the bottom bar there
+                                  // (the small arrow button brings it back).
+                                  if (mounted &&
+                                      (_currentOrientation != null ||
+                                          orientation ==
+                                              Orientation.landscape)) {
+                                    setState(() => _showBar =
+                                        orientation == Orientation.portrait);
+                                  }
                                   _currentOrientation = orientation;
                                   gFFI.canvasModel.updateViewStyle();
                                 });
@@ -719,6 +738,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   ))
                         ]) +
                   [
+                    IconButton(
+                      color: Colors.white,
+                      tooltip: '가로/세로 전환',
+                      icon: const Icon(Icons.screen_rotation),
+                      onPressed: _tsToggleOrientation,
+                    ),
                     IconButton(
                       color: Colors.white,
                       icon: Icon(Icons.more_vert),
