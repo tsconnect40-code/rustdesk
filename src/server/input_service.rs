@@ -2486,34 +2486,8 @@ fn is_legacy_mode(evt: &KeyEvent) -> bool {
     evt.mode.enum_value_or(KeyboardMode::Legacy) == KeyboardMode::Legacy
 }
 
-// TS: a Sleep/Power/Wake key sent from the controller (e.g. a laptop Fn hotkey)
-// must never put this PC to sleep in the middle of a remote session. Vendor
-// tools such as ASUS AsusOptimization react to it by calling SetSuspendState.
-#[cfg(windows)]
-fn ts_is_power_key(evt: &KeyEvent) -> bool {
-    match &evt.union {
-        Some(key_event::Union::ControlKey(ck)) => {
-            ck.enum_value_or(ControlKey::Unknown) == ControlKey::Sleep
-        }
-        Some(key_event::Union::Chr(code)) if !is_legacy_mode(evt) => {
-            // Windows scancodes: E05E Power, E05F Sleep, E063 Wake
-            matches!(*code, 0xE05E | 0xE05F | 0xE063)
-                || matches!(
-                    crate::keyboard::keycode_to_rdev_key(*code),
-                    rdev::Key::Sleep
-                )
-        }
-        _ => false,
-    }
-}
-
 pub fn handle_key_(evt: &KeyEvent) {
     if EXITING.load(Ordering::SeqCst) {
-        return;
-    }
-    #[cfg(windows)]
-    if ts_is_power_key(evt) {
-        log::info!("tsconnect: ignored remote sleep/power key");
         return;
     }
 

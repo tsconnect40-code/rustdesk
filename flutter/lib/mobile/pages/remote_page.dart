@@ -96,6 +96,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   String _value = '';
   AndroidKeyboardQueue? _androidKeyboardQueue;
   Orientation? _currentOrientation;
+  // TS: the phone's own orientation (from the whole screen, not the body area).
+  Orientation? _tsDeviceOrientation;
   final _uniqueKey = UniqueKey();
   Timer? _iosKeyboardWorkaroundTimer;
 
@@ -505,6 +507,24 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               : getBottomAppBar())
           : Offstage());
 
+  // TS: landscape is short, so hide the bottom bar there (the small arrow
+  // button brings it back) and show it again in portrait. This must follow the
+  // phone's real orientation: OrientationBuilder measures the body area, which
+  // itself changes when the bar is shown or hidden, and that made the bar flip
+  // on and off endlessly (b16 bug).
+  void _tsSyncBarWithDeviceOrientation(BuildContext context) {
+    final o = MediaQuery.of(context).orientation;
+    if (o == _tsDeviceOrientation) return;
+    final first = _tsDeviceOrientation == null;
+    _tsDeviceOrientation = o;
+    if (first && o == Orientation.portrait) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _tsDeviceOrientation == o) {
+        setState(() => _showBar = o == Orientation.portrait);
+      }
+    });
+  }
+
   // TS: fixes the screen to landscape or portrait (released when the session ends).
   void _tsToggleOrientation() {
     final landscape =
@@ -532,6 +552,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    _tsSyncBarWithDeviceOrientation(context);
     final keyboardIsVisible =
         keyboardVisibilityController.isVisible && _showEdit;
     final showActionButton = !_showBar || keyboardIsVisible || _showGestureHelp;
@@ -602,15 +623,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 Timer(const Duration(milliseconds: 200), () {
                                   gFFI.dialogManager
                                       .resetMobileActionsOverlay(ffi: gFFI);
-                                  // TS: landscape is short; hide the bottom bar there
-                                  // (the small arrow button brings it back).
-                                  if (mounted &&
-                                      (_currentOrientation != null ||
-                                          orientation ==
-                                              Orientation.landscape)) {
-                                    setState(() => _showBar =
-                                        orientation == Orientation.portrait);
-                                  }
                                   _currentOrientation = orientation;
                                   gFFI.canvasModel.updateViewStyle();
                                 });

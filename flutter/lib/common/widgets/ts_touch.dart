@@ -463,7 +463,7 @@ class _TsVolumeKeysChip extends StatefulWidget {
 class _TsVolumeKeysChipState extends State<_TsVolumeKeysChip> {
   static const _order = ['', 'page', 'arrow'];
   static const _labels = {
-    '': '볼륨키: 소리 조절',
+    '': '볼륨키: 폰 소리',
     'page': '볼륨키: PgUp/PgDn',
     'arrow': '볼륨키: ↑ ↓',
   };

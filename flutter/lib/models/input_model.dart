@@ -845,6 +845,22 @@ class InputModel {
 
   KeyEventResult handleKeyEvent(KeyEvent e) {
     if (_localFlutterShortcuts.tryDispatch(e)) return KeyEventResult.handled;
+    // TS: phone volume keys. Default: leave them to the phone (its own volume).
+    // 'page' / 'arrow': send PgUp/PgDn or Up/Down to the remote PC instead.
+    if (isMobile &&
+        (e.physicalKey == PhysicalKeyboardKey.audioVolumeUp ||
+            e.physicalKey == PhysicalKeyboardKey.audioVolumeDown)) {
+      final mode = bind.mainGetLocalOption(key: 'ts-volume-keys');
+      if (mode != 'page' && mode != 'arrow') return KeyEventResult.ignored;
+      if (isViewOnly || isViewCamera) return KeyEventResult.handled;
+      if (e is KeyDownEvent || e is KeyRepeatEvent) {
+        final up = e.physicalKey == PhysicalKeyboardKey.audioVolumeUp;
+        inputKey(mode == 'arrow'
+            ? (up ? 'VK_UP' : 'VK_DOWN')
+            : (up ? 'VK_PRIOR' : 'VK_NEXT'));
+      }
+      return KeyEventResult.handled;
+    }
     if (isViewOnly) {
       if (isWeb && !isInputSourceFlutter) return KeyEventResult.ignored;
       _tryDispatchFlutterShortcut(e, releaseModifiers: false);
@@ -856,21 +872,6 @@ class InputModel {
         return KeyEventResult.handled;
       } else if (isWeb) {
         return KeyEventResult.ignored;
-      }
-    }
-    // TS: phone volume keys -> PgUp/PgDn (or Up/Down) on the remote PC.
-    if (isMobile &&
-        (e.physicalKey == PhysicalKeyboardKey.audioVolumeUp ||
-            e.physicalKey == PhysicalKeyboardKey.audioVolumeDown)) {
-      final mode = bind.mainGetLocalOption(key: 'ts-volume-keys');
-      if (mode == 'page' || mode == 'arrow') {
-        if (e is KeyDownEvent || e is KeyRepeatEvent) {
-          final up = e.physicalKey == PhysicalKeyboardKey.audioVolumeUp;
-          inputKey(mode == 'arrow'
-              ? (up ? 'VK_UP' : 'VK_DOWN')
-              : (up ? 'VK_PRIOR' : 'VK_NEXT'));
-        }
-        return KeyEventResult.handled;
       }
     }
     _syncFlutterShortcutModifiersAfterViewOnly(e.physicalKey);
