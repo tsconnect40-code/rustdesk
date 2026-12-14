@@ -1178,10 +1178,15 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
     final row1 = <Widget>[
       _tsKey('복사', () => combo('c'), accent: true),
       _tsKey('붙여넣기', () => combo('v'), accent: true),
-      _tsKey('Win+Tab', () {
+      _tsKey('윈탭', () {
         TsTouch.lightHaptic();
         TsTouch.combo(inputModel, 'VK_TAB', win: true);
-      }),
+      }, accent: true),
+      // Win+Shift+Right: move the active window to the next monitor.
+      _tsKey('창 이동', () {
+        TsTouch.lightHaptic();
+        TsTouch.combo(inputModel, 'VK_RIGHT', win: true, shift: true);
+      }, accent: true),
       toggle('Ctrl', inputModel.ctrl, () => inputModel.ctrl = !inputModel.ctrl),
       toggle('Alt', inputModel.alt, () => inputModel.alt = !inputModel.alt),
       toggle('Shift', inputModel.shift,

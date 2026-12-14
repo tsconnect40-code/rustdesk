@@ -111,6 +111,8 @@ struct ParsedPeerInfo {
     platform: String,
     is_installed: bool,
     idd_impl: String,
+    // tsconnect: Amyuni virtual displays already on the PC when we connected.
+    amyuni_count: usize,
     support_view_camera: bool,
     support_terminal: bool,
 }
@@ -1485,7 +1487,20 @@ impl<T: InvokeUiSession> Remote<T> {
         }
         let lc = self.handler.lc.read().unwrap();
         let displays = lc.get_option("virtual-display");
+        // tsconnect: the Amyuni driver only knows "add one more", so restoring
+        // the remembered count on top of displays that already exist (another
+        // viewer's, or the headless one of a closed laptop) kept adding more.
+        // Add only what is missing up to the remembered count.
+        let mut amyuni_skip = if self.peer_info.idd_impl == "amyuni_idd" {
+            self.peer_info.amyuni_count
+        } else {
+            0
+        };
         for d in displays.split(',') {
+            if amyuni_skip > 0 && d.parse::<i32>().is_ok() {
+                amyuni_skip -= 1;
+                continue;
+            }
             if let Ok(index) = d.parse::<i32>() {
                 let mut misc = Misc::new();
                 misc.set_toggle_virtual_display(ToggleVirtualDisplay {
@@ -2616,6 +2631,11 @@ impl<T: InvokeUiSession> Remote<T> {
                 .flatten()
                 .unwrap_or_default()
                 .to_string();
+            self.peer_info.amyuni_count = platform_additions
+                .get("amyuni_virtual_displays")
+                .map(|v| v.as_u64())
+                .flatten()
+                .unwrap_or(0) as usize;
             self.peer_info.support_view_camera = platform_additions
                 .get("support_view_camera")
                 .map(|v| v.as_bool())

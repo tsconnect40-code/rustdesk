@@ -4472,7 +4472,10 @@ pub fn auto_login(p: String, pi: &PeerInfo, interface: impl Interface) {
     }
     std::thread::spawn(move || {
         activate_os(&interface, true);
-        std::thread::sleep(Duration::from_millis(1200));
+        // tsconnect: right after connecting the PC is still busy (capture
+        // starting, lock screen picture sliding away); 1.2 s was often too
+        // short and the password box was not ready yet.
+        std::thread::sleep(Duration::from_millis(2500));
         let mut msg_out = Message::new();
         msg_out.set_os_login(OSLogin {
             password: p,

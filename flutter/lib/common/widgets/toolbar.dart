@@ -1548,12 +1548,11 @@ List<Widget> getVirtualDisplayMenuChildren(
     for (var i = 0; i < kMaxVirtualDisplayCount; i++) {
       children.add(Obx(() => CkbMenuButton(
             value: virtualDisplays.contains(i + 1),
-            onChanged: privacyModeState.isNotEmpty
+            onChanged: _tsVdBlocked(privacyModeState)
                 ? null
                 : (bool? value) async {
                     if (value != null) {
-                      bind.sessionToggleVirtualDisplay(
-                          sessionId: ffi.sessionId, index: i + 1, on: value);
+                      _tsToggleVirtualDisplay(ffi, id, i + 1, value);
                       clickCallBack?.call();
                     }
                   },
@@ -1563,13 +1562,10 @@ List<Widget> getVirtualDisplayMenuChildren(
     }
     children.add(Divider());
     children.add(Obx(() => MenuButton(
-          onPressed: privacyModeState.isNotEmpty
+          onPressed: _tsVdBlocked(privacyModeState)
               ? null
               : () {
-                  bind.sessionToggleVirtualDisplay(
-                      sessionId: ffi.sessionId,
-                      index: kAllVirtualDisplay,
-                      on: false);
+                  _tsToggleVirtualDisplay(ffi, id, kAllVirtualDisplay, false);
                   clickCallBack?.call();
                 },
           ffi: ffi,
@@ -1583,22 +1579,20 @@ List<Widget> getVirtualDisplayMenuChildren(
       Obx(() => Row(
             children: [
               TextButton(
-                onPressed: privacyModeState.isNotEmpty || count == 0
+                onPressed: _tsVdBlocked(privacyModeState) || count == 0
                     ? null
                     : () {
-                        bind.sessionToggleVirtualDisplay(
-                            sessionId: ffi.sessionId, index: 0, on: false);
+                        _tsToggleVirtualDisplay(ffi, id, 0, false);
                         clickCallBack?.call();
                       },
                 child: Icon(Icons.remove),
               ),
               Text(count.toString()),
               TextButton(
-                onPressed: privacyModeState.isNotEmpty || count == 4
+                onPressed: _tsVdBlocked(privacyModeState) || count == 4
                     ? null
                     : () {
-                        bind.sessionToggleVirtualDisplay(
-                            sessionId: ffi.sessionId, index: 0, on: true);
+                        _tsToggleVirtualDisplay(ffi, id, 0, true);
                         clickCallBack?.call();
                       },
                 child: Icon(Icons.add),
@@ -1607,13 +1601,10 @@ List<Widget> getVirtualDisplayMenuChildren(
           )),
       Divider(),
       Obx(() => MenuButton(
-            onPressed: privacyModeState.isNotEmpty || count == 0
+            onPressed: _tsVdBlocked(privacyModeState) || count == 0
                 ? null
                 : () {
-                    bind.sessionToggleVirtualDisplay(
-                        sessionId: ffi.sessionId,
-                        index: kAllVirtualDisplay,
-                        on: false);
+                    _tsToggleVirtualDisplay(ffi, id, kAllVirtualDisplay, false);
                     clickCallBack?.call();
                   },
             ffi: ffi,
@@ -1623,4 +1614,17 @@ List<Widget> getVirtualDisplayMenuChildren(
     return children;
   }
   return [];
+}
+
+/// tsconnect: TS원격 blacks out the remote screen by itself (privacy mode),
+/// and virtual displays could not be changed while it was on. A virtual
+/// display has no physical screen, so nobody at the PC can see it; the black
+/// cover stays on the real monitors. Only the virtual-display privacy mode,
+/// which itself uses a virtual display, still blocks changes.
+bool _tsVdBlocked(RxString privacy) =>
+    privacy.value == 'privacy_mode_impl_virtual_display';
+
+void _tsToggleVirtualDisplay(FFI ffi, String id, int index, bool on) {
+  bind.sessionToggleVirtualDisplay(
+      sessionId: ffi.sessionId, index: index, on: on);
 }
