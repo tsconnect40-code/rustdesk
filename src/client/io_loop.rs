@@ -104,6 +104,12 @@ pub struct Remote<T: InvokeUiSession> {
     sent_close_reason: bool,
     cursor_dedupe: CursorDedupe,
     trusted_device: crate::trusted_devices::client::Session,
+    // tsconnect auto login: (OS password, peer handles os_login), started when
+    // the screen is ready instead of a fixed time after connecting.
+    ts_auto_login: Option<(String, bool)>,
+    ts_auto_login_ready: Option<Instant>,
+    ts_auto_login_deadline: Option<Instant>,
+    ts_vd_wait: bool,
 }
 
 #[derive(Default)]
@@ -158,6 +164,10 @@ impl<T: InvokeUiSession> Remote<T> {
             chroma: Default::default(),
             last_record_state: false,
             sent_close_reason: false,
+            ts_auto_login: None,
+            ts_auto_login_ready: None,
+            ts_auto_login_deadline: None,
+            ts_vd_wait: false,
             cursor_dedupe: Default::default(),
             trusted_device: Default::default(),
         }
@@ -351,6 +361,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                         }
                         _ = status_timer.tick() => {
+                            self.ts_try_auto_login();
                             if self.handler.is_restarting_remote_device()
                                 && last_recv_time.elapsed() >= RESTART_REMOTE_DEVICE_NO_DATA_TIMEOUT
                             {
@@ -1478,13 +1489,36 @@ impl<T: InvokeUiSession> Remote<T> {
         true
     }
 
-    async fn send_toggle_virtual_display_msg(&self, peer: &mut Stream) {
-        if self.handler.is_view_camera() {
+    /// tsconnect: start auto login once the screen is ready: after the first
+    /// frame, and when virtual displays were requested, 2 s after the last
+    /// display change (or 12 s at most).
+    fn ts_try_auto_login(&mut self) {
+        if self.ts_auto_login.is_none() || self.ts_auto_login_deadline.is_none() {
             return;
+        }
+        let now = Instant::now();
+        let ready = self.ts_auto_login_ready.map(|t| now >= t).unwrap_or(false)
+            || self.ts_auto_login_deadline.map(|t| now >= t).unwrap_or(false);
+        if !ready {
+            return;
+        }
+        self.ts_vd_wait = false;
+        self.ts_auto_login_ready = None;
+        self.ts_auto_login_deadline = None;
+        if let Some((p, handles)) = self.ts_auto_login.take() {
+            crate::client::auto_login(p, handles, self.handler.clone());
+        }
+    }
+
+    /// Returns how many virtual display requests were sent.
+    async fn send_toggle_virtual_display_msg(&self, peer: &mut Stream) -> usize {
+        if self.handler.is_view_camera() {
+            return 0;
         }
         if !self.peer_info.is_support_virtual_display() {
-            return;
+            return 0;
         }
+        let mut sent = 0;
         let lc = self.handler.lc.read().unwrap();
         let displays = lc.get_option("virtual-display");
         // tsconnect: the Amyuni driver only knows "add one more", so restoring
@@ -1511,8 +1545,10 @@ impl<T: InvokeUiSession> Remote<T> {
                 let mut msg_out = Message::new();
                 msg_out.set_misc(misc);
                 allow_err!(peer.send(&msg_out).await);
+                sent += 1;
             }
         }
+        sent
     }
 
     async fn send_toggle_privacy_mode_msg(&self, peer: &mut Stream) {
@@ -1718,8 +1754,20 @@ impl<T: InvokeUiSession> Remote<T> {
                         self.first_frame = true;
                         self.handler.close_success();
                         self.handler.adapt_size();
-                        self.send_toggle_virtual_display_msg(peer).await;
+                        let vd_sent = self.send_toggle_virtual_display_msg(peer).await;
                         self.send_toggle_privacy_mode_msg(peer).await;
+                        if self.ts_auto_login.is_some() {
+                            let now = Instant::now();
+                            if vd_sent > 0 {
+                                // wait for the new displays to come up (see PeerInfo below)
+                                self.ts_vd_wait = true;
+                                self.ts_auto_login_ready = None;
+                                self.ts_auto_login_deadline = Some(now + Duration::from_secs(12));
+                            } else {
+                                self.ts_auto_login_ready = Some(now + Duration::from_secs(1));
+                                self.ts_auto_login_deadline = Some(now + Duration::from_secs(12));
+                            }
+                        }
                     }
                     self.video_format = CodecFormat::from(&vf);
 
@@ -1787,6 +1835,16 @@ impl<T: InvokeUiSession> Remote<T> {
                             }
                         }
                         self.handler.handle_peer_info(pi);
+                        if self.handler.is_default() && !self.handler.is_view_camera() {
+                            let p = self.handler.lc.read().unwrap().should_auto_login();
+                            if !p.is_empty() {
+                                let handles = crate::client::is_peer_handling_os_login(
+                                    &peer_platform,
+                                    &peer_version,
+                                );
+                                self.ts_auto_login = Some((p, handles));
+                            }
+                        }
                         #[cfg(all(target_os = "windows", not(feature = "flutter")))]
                         self.check_clipboard_file_context();
                         if self.handler.is_default() {
@@ -2583,6 +2641,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
                 Some(message::Union::PeerInfo(pi)) => {
+                    if self.ts_vd_wait {
+                        // displays changed: give them 2 s to settle (each change restarts it)
+                        self.ts_auto_login_ready = Some(Instant::now() + Duration::from_secs(2));
+                    }
                     self.handler.set_displays(&pi.displays);
                     self.handler.set_platform_additions(&pi.platform_additions);
                 }

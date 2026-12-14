@@ -4465,17 +4465,17 @@ fn _input_os_password(p: String, activate: bool, interface: impl Interface) {
 /// Auto Login. A peer that can check for its logon or lock screen gets the password and types it
 /// itself, only if it is there right then. Keys typed from here land in whatever has focus if the
 /// screen is not locked by the time they arrive.
-pub fn auto_login(p: String, pi: &PeerInfo, interface: impl Interface) {
-    if !is_peer_handling_os_login(pi) {
+pub fn auto_login(p: String, peer_handles_os_login: bool, interface: impl Interface) {
+    if !peer_handles_os_login {
         input_os_password(p, true, interface);
         return;
     }
     std::thread::spawn(move || {
         activate_os(&interface, true);
-        // tsconnect: right after connecting the PC is still busy (capture
-        // starting, lock screen picture sliding away); 1.2 s was often too
-        // short and the password box was not ready yet.
-        std::thread::sleep(Duration::from_millis(2500));
+        // tsconnect: called only once the screen is ready (see io_loop
+        // `ts_try_auto_login`); this is just for the lock screen picture to
+        // slide away after the click.
+        std::thread::sleep(Duration::from_millis(1500));
         let mut msg_out = Message::new();
         msg_out.set_os_login(OSLogin {
             password: p,
@@ -4486,9 +4486,9 @@ pub fn auto_login(p: String, pi: &PeerInfo, interface: impl Interface) {
 }
 
 /// Windows and macOS peers from the 1.5.1 release handle `os_login`.
-fn is_peer_handling_os_login(pi: &PeerInfo) -> bool {
-    (pi.platform == crate::common::PLATFORM_WINDOWS || pi.platform == crate::common::PLATFORM_MACOS)
-        && hbb_common::get_version_number(&pi.version) >= hbb_common::get_version_number("1.5.1")
+pub fn is_peer_handling_os_login(platform: &str, version: &str) -> bool {
+    (platform == crate::common::PLATFORM_WINDOWS || platform == crate::common::PLATFORM_MACOS)
+        && hbb_common::get_version_number(version) >= hbb_common::get_version_number("1.5.1")
 }
 
 #[derive(Copy, Clone)]

@@ -1841,10 +1841,8 @@ impl<T: InvokeUiSession> Interface for Session<T> {
             }
             if !self.is_view_camera() {
                 self.try_change_init_resolution(pi.current_display);
-                let p = self.lc.read().unwrap().should_auto_login();
-                if !p.is_empty() {
-                    crate::client::auto_login(p, &pi, self.clone());
-                }
+                // tsconnect: auto login starts from io_loop once the screen is
+                // ready (first frame, virtual displays settled).
             }
             let current = &pi.displays[pi.current_display as usize];
             self.set_display(
