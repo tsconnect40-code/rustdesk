@@ -12,10 +12,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/state_model.dart';
 
 const int kTsBuild = int.fromEnvironment('TS_BUILD', defaultValue: 0);
+// Phone-only test build tag (b17-1 = build 17, test 1). Updates still compare kTsBuild.
+const String kTsTest = String.fromEnvironment('TS_TEST');
+const String kTsBuildLabel = kTsTest == '' ? 'b$kTsBuild' : 'b$kTsBuild-$kTsTest';
 
 /// "TS원격 b10 (RustDesk 1.5.3)" for the About screens.
 String tsVersionText(String rustdeskVersion) =>
-    '${kTsBuild > 0 ? 'TS원격 b$kTsBuild' : 'TS원격 (개발용)'} (RustDesk $rustdeskVersion)';
+    '${kTsBuild > 0 ? 'TS원격 $kTsBuildLabel' : 'TS원격 (개발용)'} (RustDesk $rustdeskVersion)';
 const String kTsBase = 'https://rd.tsconnect.kr/';
 const String kTsVersionUrl = '${kTsBase}api/ts-app/version';
 const String kTsWinVersionUrl = '${kTsBase}api/ts-app/version?platform=windows';

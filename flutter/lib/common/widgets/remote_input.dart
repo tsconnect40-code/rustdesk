@@ -124,6 +124,15 @@ class _RawTouchGestureDetectorRegionState
   final TsThreeFinger _tsThree = TsThreeFinger();
   int _tsTwoMode = 0; // 0 undecided, 1 scroll, 2 zoom, 3 canvas move
   Offset _tsTwoAccum = Offset.zero;
+  // Instant taps: last click, to keep a double tap on the same PC point.
+  int _tsLastTapMs = 0;
+  Offset _tsLastTapPos = Offset.zero;
+  // Long press: release = right click, move = left drag.
+  bool _tsLpActive = false;
+  bool _tsLpDrag = false;
+  Offset _tsLpLast = Offset.zero;
+  // Touch mode: one-finger drag moves the view.
+  bool _tsViewPan = false;
   bool get _tsMobile => isMobile && !ffiModel.isPeerAndroid;
   bool get _tsSuppress => isMobile && _tsThree.recentlyMulti;
 
@@ -133,6 +142,7 @@ class _RawTouchGestureDetectorRegionState
     if (isMobile) {
       TsTouch.load();
       _tsThree.onAction = (a) => tsRunThreeAction(ffi, a);
+      _tsThree.onQuickTap = _tsQuickTap;
     }
   }
 
@@ -152,12 +162,19 @@ class _RawTouchGestureDetectorRegionState
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) {
+        TsTouch.pointersDown++;
         _tsScroll.stopFling();
         _tsThree.down(e);
       },
       onPointerMove: _tsThree.move,
-      onPointerUp: (e) => _tsThree.up(e),
-      onPointerCancel: (e) => _tsThree.up(e, cancel: true),
+      onPointerUp: (e) {
+        TsTouch.pointersDown = max(0, TsTouch.pointersDown - 1);
+        _tsThree.up(e);
+      },
+      onPointerCancel: (e) {
+        TsTouch.pointersDown = max(0, TsTouch.pointersDown - 1);
+        _tsThree.up(e, cancel: true);
+      },
       child: detector,
     );
   }
@@ -194,7 +211,7 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
-    if (_tsSuppress) return;
+    if (_tsSuppress || _tsMobile) return;
     // Filter duplicate touch tap events on iOS (Magic Mouse issue).
     if (inputModel.shouldIgnoreTouchTap(d.globalPosition)) {
       return;
@@ -216,7 +233,7 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
-    if (_tsSuppress) return;
+    if (_tsSuppress || _tsMobile) return;
     // Filter duplicate touch tap events on iOS (Magic Mouse issue).
     final lastPos = _lastTapDownGlobalPosition;
     if (lastPos != null && inputModel.shouldIgnoreTouchTap(lastPos)) {
@@ -235,7 +252,7 @@ class _RawTouchGestureDetectorRegionState
 
   onDoubleTapDown(TapDownDetails d) async {
     lastDeviceKind = d.kind;
-    if (isNotTouchBasedDevice()) {
+    if (isNotTouchBasedDevice() || _tsMobile) {
       return;
     }
     if (handleTouch) {
@@ -250,7 +267,7 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
-    if (_tsSuppress) return;
+    if (_tsSuppress || _tsMobile) return;
     if (ffiModel.touchMode && ffi.cursorModel.lastIsBlocked) {
       return;
     }
@@ -294,6 +311,17 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
+    if (_tsMobile) {
+      if (!_tsLpActive) return;
+      _tsLpActive = false;
+      if (_tsLpDrag) {
+        _tsLpDrag = false;
+        await inputModel.sendMouse('up', MouseButtons.left);
+      } else if (!_tsSuppress) {
+        await inputModel.tap(MouseButtons.right);
+      }
+      return;
+    }
     if (handleTouch) {
       await inputModel.tapUp(MouseButtons.left);
     }
@@ -305,6 +333,24 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     if (_tsSuppress) return;
+    if (_tsMobile) {
+      // 0.5 s hold: buzz now; lifting = right click, moving = left drag.
+      if (handleTouch) {
+        if (!await ffi.cursorModel
+            .move(_cacheLongPressPosition.dx, _cacheLongPressPosition.dy)) {
+          return;
+        }
+        _tsLpLast = _cacheLongPressPosition;
+      } else {
+        if (shouldBlockMouseModeEvent()) return;
+        _tsLpLast = _lastTapDownPositionForMouseMode ?? Offset.zero;
+        _tsAccel.reset();
+      }
+      _tsLpActive = true;
+      _tsLpDrag = false;
+      TsTouch.haptic();
+      return;
+    }
     if (!ffi.ffiModel.isPeerMobile) {
       if (handleTouch) {
         final isMoved = await ffi.cursorModel
@@ -327,6 +373,23 @@ class _RawTouchGestureDetectorRegionState
   }
 
   onLongPressMoveUpdate(LongPressMoveUpdateDetails d) async {
+    if (_tsMobile) {
+      if (!_tsLpActive || isNotTouchBasedDevice()) return;
+      if (!_tsLpDrag) {
+        _tsLpDrag = true;
+        await inputModel.sendMouse('down', MouseButtons.left);
+      }
+      if (handleTouch) {
+        if (ffi.cursorModel.isInRemoteRect(d.localPosition)) {
+          await ffi.cursorModel.move(d.localPosition.dx, d.localPosition.dy);
+        }
+      } else {
+        final delta = _tsAccel.apply(d.localPosition - _tsLpLast);
+        await ffi.cursorModel.updatePan(delta, d.localPosition, false);
+      }
+      _tsLpLast = d.localPosition;
+      return;
+    }
     if (!ffiModel.isPeerMobile || isNotTouchBasedDevice()) {
       return;
     }
@@ -354,12 +417,19 @@ class _RawTouchGestureDetectorRegionState
     }
 
     // mobile mouse mode or desktop touch screen
-    final isMobileMouseMode = isMobile && !ffiModel.touchMode;
+    final isMobileMouseMode =
+        isMobile && (!ffiModel.touchMode || _tsMobile);
     // We can't use `d.localPosition` here because it's always (0, 0) on desktop.
     final isDesktopInRemoteRect = (isDesktop || isWebDesktop) &&
         ffi.cursorModel.isInRemoteRect(_doubleFinerTapPosition);
     if (isMobileMouseMode || isDesktopInRemoteRect) {
       if (_tsSuppress) return;
+      if (_tsMobile && ffiModel.touchMode) {
+        if (!await ffi.cursorModel
+            .move(_doubleFinerTapPosition.dx, _doubleFinerTapPosition.dy)) {
+          return;
+        }
+      }
       if (isMobile) TsTouch.haptic();
       await inputModel.tap(MouseButtons.right);
     }
@@ -405,6 +475,12 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     _tsAccel.reset();
+    if (handleTouch && _tsMobile) {
+      // Touch mode: one finger moves the (zoomed) view, like a photo.
+      // Dragging on the PC is long-press then move.
+      _tsViewPan = true;
+      return;
+    }
     if (handleTouch) {
       if (lastTapDownDetails != null) {
         await ffi.cursorModel.move(lastTapDownDetails.localPosition.dx,
@@ -454,6 +530,10 @@ class _RawTouchGestureDetectorRegionState
     if (isNotTouchBasedDevice()) {
       return;
     }
+    if (_tsViewPan) {
+      _tsPanView(d.delta);
+      return;
+    }
     if (ffi.cursorModel.shouldBlock(d.localPosition.dx, d.localPosition.dy)) {
       return;
     }
@@ -472,6 +552,10 @@ class _RawTouchGestureDetectorRegionState
 
   onOneFingerPanEnd(DragEndDetails d) async {
     _touchModePanStarted = false;
+    if (_tsViewPan) {
+      _tsViewPan = false;
+      return;
+    }
     if (isNotTouchBasedDevice()) {
       return;
     }
@@ -492,6 +576,42 @@ class _RawTouchGestureDetectorRegionState
   // double-click problem on iPad with magic mouse.
   onOneFingerPanCancel() {
     _touchModePanStarted = false;
+    _tsViewPan = false;
+  }
+
+  /// Move the view by [delta], only along an axis where the zoomed screen is
+  /// bigger than the phone, and never past the screen's edges.
+  void _tsPanView(Offset delta) {
+    if (canvasLocked) return;
+    final c = ffi.canvasModel;
+    final iw = c.getDisplayWidth() * c.scale;
+    final ih = c.getDisplayHeight() * c.scale;
+    final vw = c.size.width, vh = c.size.height;
+    var dx = 0.0, dy = 0.0;
+    if (iw > vw) dx = (c.x + delta.dx).clamp(vw - iw, 0.0) - c.x;
+    final adj = c.getAdjustY();
+    if (ih + adj > vh) dy = (c.y + delta.dy).clamp(vh - ih - adj, 0.0) - c.y;
+    if (dx != 0) c.panX(dx);
+    if (dy != 0) c.panY(dy);
+  }
+
+  /// A quick one-finger tap: left click right away (see TsThreeFinger).
+  Future<void> _tsQuickTap(Offset local) async {
+    if (!_tsMobile || _tsSuppress) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // A second tap close by keeps the first point, so the PC sees a double click.
+    final again = now - _tsLastTapMs < 450 && (local - _tsLastTapPos).distance < 30;
+    final p = again ? _tsLastTapPos : local;
+    if (ffiModel.touchMode) {
+      if (!ffi.cursorModel.isInRemoteRect(p)) return;
+      if (!await ffi.cursorModel.move(p.dx, p.dy)) return;
+    } else {
+      _lastTapDownPositionForMouseMode = local;
+      if (shouldBlockMouseModeEvent()) return;
+    }
+    _tsLastTapMs = now;
+    _tsLastTapPos = p;
+    await inputModel.tap(MouseButtons.left);
   }
 
   // scale + pan event
@@ -569,8 +689,6 @@ class _RawTouchGestureDetectorRegionState
       // mobile
       ffi.canvasModel.updateScale(d.scale / _scale, d.focalPoint);
       _scale = d.scale;
-      // tsconnect: a plain pinch only zooms; moving the canvas needs the two-finger hold (mode 3)
-      if (_tsMobile && _tsTwoMode == 2) return;
       ffi.canvasModel.panX(d.focalPointDelta.dx);
       ffi.canvasModel.panY(d.focalPointDelta.dy);
     }

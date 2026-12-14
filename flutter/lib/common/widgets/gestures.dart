@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/remote_input.dart';
 import './ts_touch.dart';
 
@@ -44,6 +45,19 @@ class CustomTouchGestureRecognizer extends ScaleGestureRecognizer {
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
       !TsTouch.isPalm(event) && super.isPointerAllowed(event);
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    // tsconnect: the 200 ms debounce below is for fingers lifted one by one
+    // inside one gesture. A fresh touch (no finger was down) starts at once,
+    // so a quick swipe right after a scroll is not swallowed.
+    if (isMobile && TsTouch.pointersDown == 0) {
+      _debounceTimer?.cancel();
+      _currentState = GestureState.none;
+    }
+    super.addAllowedPointer(event);
+  }
+
   void _init() {
     debugPrint("CustomTouchGestureRecognizer init");
     // onStart = (d) {};

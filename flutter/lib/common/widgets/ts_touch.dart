@@ -33,6 +33,11 @@ class TsTouch {
   /// Set by the mobile remote page; toggles the soft keyboard.
   static VoidCallback? toggleKeyboard;
 
+  /// Fingers on the remote view right now (mobile only, any kind of touch).
+  /// Lets the gesture recognizer tell a fresh touch from a finger left over
+  /// from a two-finger gesture.
+  static int pointersDown = 0;
+
   static void load() {
     if (_loaded) return;
     _loaded = true;
@@ -233,6 +238,11 @@ class TsThreeFinger {
   int lastMultiMs = 0;
   void Function(TsThreeAction a)? onAction;
 
+  /// One finger down and up quickly without moving: a click, sent at once
+  /// instead of waiting ~0.3 s to see whether a second tap follows.
+  void Function(Offset localPosition)? onQuickTap;
+  Offset _tapLocal = Offset.zero;
+
   int get activeCount => _start.length;
 
   // Two fingers held still briefly -> canvas move mode (armed).
@@ -254,6 +264,7 @@ class TsThreeFinger {
       _t0 = _nowMs();
       _fired = false;
       _maxMove = 0;
+      _tapLocal = e.localPosition;
     }
     _start[e.pointer] = e.position;
     _pos[e.pointer] = e.position;
@@ -320,6 +331,10 @@ class TsThreeFinger {
         _nowMs() - _t0 < 400 &&
         _maxMove < 25) {
       onAction?.call(TsThreeAction.tap);
+    }
+    // Under the long-press time (0.5 s) and the drag threshold.
+    if (!cancel && _maxCount == 1 && _nowMs() - _t0 < 480 && _maxMove < 18) {
+      onQuickTap?.call(_tapLocal);
     }
   }
 

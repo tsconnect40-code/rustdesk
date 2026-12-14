@@ -367,7 +367,7 @@ class TsHomeStatusBar extends StatelessWidget {
       }),
       Padding(
         padding: const EdgeInsets.only(right: 14, left: 8),
-        child: Text(kTsBuild > 0 ? 'TS원격 b$kTsBuild' : 'TS원격',
+        child: Text(kTsBuild > 0 ? 'TS원격 $kTsBuildLabel' : 'TS원격',
             style: TextStyle(fontSize: 12, color: muted)),
       ),
     ]);
