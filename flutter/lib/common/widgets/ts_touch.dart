@@ -153,6 +153,8 @@ class TsScroller {
   int _axis = 0; // 0 undecided, 1 vertical, 2 horizontal, 3 free
   Offset _axisAccum = Offset.zero;
 
+  bool get flinging => _fling != null;
+
   void stopFling() {
     _fling?.cancel();
     _fling = null;

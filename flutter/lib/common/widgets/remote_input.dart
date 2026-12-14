@@ -131,8 +131,11 @@ class _RawTouchGestureDetectorRegionState
   bool _tsLpActive = false;
   bool _tsLpDrag = false;
   Offset _tsLpLast = Offset.zero;
-  // Touch mode: one-finger drag moves the view.
+  // Touch mode: one-finger drag moves the view, then scrolls the PC.
   bool _tsViewPan = false;
+  bool _tsOneScrolled = false;
+  // A touch that only stopped a scroll fling is not a click.
+  int _tsFlingStopMs = 0;
   bool get _tsMobile => isMobile && !ffiModel.isPeerAndroid;
   bool get _tsSuppress => isMobile && _tsThree.recentlyMulti;
 
@@ -163,6 +166,9 @@ class _RawTouchGestureDetectorRegionState
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) {
         TsTouch.pointersDown++;
+        if (_tsScroll.flinging) {
+          _tsFlingStopMs = DateTime.now().millisecondsSinceEpoch;
+        }
         _tsScroll.stopFling();
         _tsThree.down(e);
       },
@@ -476,9 +482,13 @@ class _RawTouchGestureDetectorRegionState
     }
     _tsAccel.reset();
     if (handleTouch && _tsMobile) {
-      // Touch mode: one finger moves the (zoomed) view, like a photo.
-      // Dragging on the PC is long-press then move.
+      // Touch mode: one finger moves the (zoomed) view, like a photo; what
+      // the view cannot take (not zoomed, or at its edge) scrolls the PC,
+      // like reading a page on the phone. Dragging on the PC is long-press
+      // then move.
       _tsViewPan = true;
+      _tsOneScrolled = false;
+      _tsScroll.begin();
       return;
     }
     if (handleTouch) {
@@ -531,7 +541,11 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     if (_tsViewPan) {
-      _tsPanView(d.delta);
+      final rest = _tsPanView(d.delta);
+      if (rest != Offset.zero) {
+        _tsOneScrolled = true;
+        _tsScroll.update(rest);
+      }
       return;
     }
     if (ffi.cursorModel.shouldBlock(d.localPosition.dx, d.localPosition.dy)) {
@@ -554,6 +568,7 @@ class _RawTouchGestureDetectorRegionState
     _touchModePanStarted = false;
     if (_tsViewPan) {
       _tsViewPan = false;
+      if (_tsOneScrolled) _tsScroll.end(d.velocity);
       return;
     }
     if (isNotTouchBasedDevice()) {
@@ -580,9 +595,10 @@ class _RawTouchGestureDetectorRegionState
   }
 
   /// Move the view by [delta], only along an axis where the zoomed screen is
-  /// bigger than the phone, and never past the screen's edges.
-  void _tsPanView(Offset delta) {
-    if (canvasLocked) return;
+  /// bigger than the phone, and never past the screen's edges. Returns the
+  /// part of [delta] the view could not take.
+  Offset _tsPanView(Offset delta) {
+    if (canvasLocked) return delta;
     final c = ffi.canvasModel;
     final iw = c.getDisplayWidth() * c.scale;
     final ih = c.getDisplayHeight() * c.scale;
@@ -593,12 +609,29 @@ class _RawTouchGestureDetectorRegionState
     if (ih + adj > vh) dy = (c.y + delta.dy).clamp(vh - ih - adj, 0.0) - c.y;
     if (dx != 0) c.panX(dx);
     if (dy != 0) c.panY(dy);
+    return delta - Offset(dx, dy);
+  }
+
+  /// After a pinch or move: center the screen along an axis where it is
+  /// smaller than the phone, and pull it back inside along the others.
+  void _tsSettleView() {
+    if (canvasLocked) return;
+    final c = ffi.canvasModel;
+    final iw = c.getDisplayWidth() * c.scale;
+    final ih = c.getDisplayHeight() * c.scale;
+    final vw = c.size.width, vh = c.size.height;
+    final adj = c.getAdjustY();
+    final tx = iw <= vw ? (vw - iw) / 2 : c.x.clamp(vw - iw, 0.0);
+    final ty = ih + adj <= vh ? (vh - ih) / 2 : c.y.clamp(vh - ih - adj, 0.0);
+    if (tx != c.x) c.panX(tx - c.x);
+    if (ty != c.y) c.panY(ty - c.y);
   }
 
   /// A quick one-finger tap: left click right away (see TsThreeFinger).
   Future<void> _tsQuickTap(Offset local) async {
     if (!_tsMobile || _tsSuppress) return;
     final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _tsFlingStopMs < 600) return;
     // A second tap close by keeps the first point, so the PC sees a double click.
     final again = now - _tsLastTapMs < 450 && (local - _tsLastTapPos).distance < 30;
     final p = again ? _tsLastTapPos : local;
@@ -656,7 +689,7 @@ class _RawTouchGestureDetectorRegionState
           _tsTwoMode = 1;
           _tsScroll.update(_tsTwoAccum);
           return;
-        } else if ((d.scale - 1).abs() > 0.10) {
+        } else if ((d.scale - 1).abs() > 0.15) {
           _tsTwoMode = 2;
           _scale = 1;
         } else if (_tsTwoAccum.distance > 14) {
@@ -709,6 +742,7 @@ class _RawTouchGestureDetectorRegionState
       if (_tsTwoMode == 1 && _tsThree.activeCount < 3) {
         _tsScroll.end(d.velocity);
       }
+      if (_tsMobile && (_tsTwoMode == 2 || _tsTwoMode == 3)) _tsSettleView();
       _tsTwoMode = 0;
       _scale = 1;
       // No idea why we need to set the view style to "" here.

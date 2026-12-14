@@ -290,7 +290,7 @@ class _GestureHelpState extends State<GestureHelp> {
                           GestureInfo(width, GestureIcons.iconGesturePressHold,
                               '길게 누른 뒤 끌기', '드래그 (선택 · 창 옮기기)'),
                           GestureInfo(width, GestureIcons.iconGestureFSwipeRight,
-                              '한 손가락 끌기', '확대한 화면 이동'),
+                              '한 손가락 끌기', '화면 이동 · 끝에 닿으면 스크롤'),
                           ..._tsCommonCards(width),
                         ]
                       : [

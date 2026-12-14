@@ -2035,7 +2035,8 @@ class ImageModel with ChangeNotifier {
     final size = parent.target!.canvasModel.getSize();
     final xscale = size.width / _image!.width;
     final yscale = size.height / _image!.height;
-    return min(xscale, yscale) / 1.5;
+    // tsconnect: no smaller than "whole screen fits" (was 2/3 of that).
+    return min(xscale, yscale);
   }
 
   updateUserTextureRender() {
@@ -2349,7 +2350,8 @@ class CanvasModel with ChangeNotifier {
       // bottom overlay (e.g. key-help tools) so the canvas is not covered.
       h = h -
           mediaData.viewInsets.bottom -
-          (parent.target?.cursorModel.keyHelpToolsRectToAdjustCanvas?.bottom ??
+          // tsconnect: the key bar sits at the bottom now: subtract its height.
+          (parent.target?.cursorModel.keyHelpToolsRectToAdjustCanvas?.height ??
               0);
       // Orientation-specific handling:
       //  - Portrait: additionally subtract top padding (e.g. status bar / notch)
@@ -2374,11 +2376,9 @@ class CanvasModel with ChangeNotifier {
   }
 
   // mobile only
-  double getAdjustY() {
-    final bottom =
-        parent.target?.cursorModel.keyHelpToolsRectToAdjustCanvas?.bottom ?? 0;
-    return max(bottom - MediaQueryData.fromView(ui.window).padding.top, 0);
-  }
+  // tsconnect: the key bar moved from the top to the bottom of the screen, so
+  // the picture no longer has to be pushed down below it.
+  double getAdjustY() => 0;
 
   updateSize() => _size = getSize();
 

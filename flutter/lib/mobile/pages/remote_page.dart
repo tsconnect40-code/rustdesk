@@ -841,10 +841,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             Obx(() {
               final chatKeyboardRequested =
                   gFFI.chatModel.softKeyboardRequested.value;
-              return KeyHelpTools(
-                  keyboardIsVisible: keyboardVisibilityController.isVisible &&
-                      (_showEdit || chatKeyboardRequested),
-                  showGestureHelp: _showGestureHelp);
+              return Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: KeyHelpTools(
+                      keyboardIsVisible:
+                          keyboardVisibilityController.isVisible &&
+                              (_showEdit || chatKeyboardRequested),
+                      showGestureHelp: _showGestureHelp));
             }),
             SizedBox(
               width: 0,
@@ -1116,34 +1121,11 @@ class KeyHelpTools extends StatefulWidget {
 }
 
 class _KeyHelpToolsState extends State<KeyHelpTools> {
-  var _more = true;
-  var _fn = false;
+  var _more = false;
   var _pin = false;
-  final _keyboardVisibilityController = KeyboardVisibilityController();
   final _key = GlobalKey();
 
   InputModel get inputModel => gFFI.inputModel;
-
-  Widget wrap(String text, void Function() onPressed,
-      {bool? active, IconData? icon}) {
-    return TextButton(
-        style: TextButton.styleFrom(
-          minimumSize: Size(0, 0),
-          padding: EdgeInsets.symmetric(vertical: 10, horizontal: 9.75),
-          //adds padding inside the button
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          //limits the touch area to the button area
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(5.0),
-          ),
-          backgroundColor: active == true ? MyTheme.accent80 : null,
-        ),
-        child: icon != null
-            ? Icon(icon, size: 14, color: Colors.white)
-            : Text(translate(text),
-                style: TextStyle(color: Colors.white, fontSize: 11)),
-        onPressed: onPressed);
-  }
 
   _updateRect() {
     RenderObject? renderObject = _key.currentContext?.findRenderObject();
@@ -1178,150 +1160,107 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
     final isMac = pi.platform == kPeerPlatformMacOS;
     final isWin = pi.platform == kPeerPlatformWindows;
     final isLinux = pi.platform == kPeerPlatformLinux;
-    final modifiers = <Widget>[
-      wrap('Ctrl ', () {
-        setState(() => inputModel.ctrl = !inputModel.ctrl);
-      }, active: inputModel.ctrl),
-      wrap(' Alt ', () {
-        setState(() => inputModel.alt = !inputModel.alt);
-      }, active: inputModel.alt),
-      wrap('Shift', () {
-        setState(() => inputModel.shift = !inputModel.shift);
-      }, active: inputModel.shift),
-      wrap(isMac ? ' Cmd ' : ' Win ', () {
-        setState(() => inputModel.command = !inputModel.command);
-      }, active: inputModel.command),
-    ];
-    final keys = <Widget>[
-      wrap(
-          ' Fn ',
-          () => setState(
-                () {
-                  _fn = !_fn;
-                  if (_fn) {
-                    _more = false;
-                  }
-                },
-              ),
-          active: _fn),
-      wrap(
-          '',
-          () => setState(
-                () => _pin = !_pin,
-              ),
-          active: _pin,
-          icon: Icons.push_pin),
-      wrap(
-          ' ... ',
-          () => setState(
-                () {
-                  _more = !_more;
-                  if (_more) {
-                    _fn = false;
-                  }
-                },
-              ),
-          active: _more),
-    ];
-    final fn = <Widget>[
-      SizedBox(width: 9999),
-    ];
-    for (var i = 1; i <= 12; ++i) {
-      final name = 'F$i';
-      fn.add(wrap(name, () {
-        inputModel.inputKey('VK_$name');
-      }));
+    // TS: one bar right above the phone keyboard (was a small-button row at
+    // the top of the screen). Row 1 = what is used all the time, row 2 (…) =
+    // the rest.
+    void combo(String key, {bool shift = false}) {
+      TsTouch.lightHaptic();
+      TsTouch.combo(inputModel, key, ctrl: !isMac, win: isMac, shift: shift);
     }
-    final more = <Widget>[
-      SizedBox(width: 9999),
-      wrap('Esc', () {
-        inputModel.inputKey('VK_ESCAPE');
+
+    void key(String k) {
+      TsTouch.lightHaptic();
+      inputModel.inputKey(k);
+    }
+
+    Widget toggle(String label, bool on, VoidCallback f) =>
+        _tsKey(label, () => setState(f), active: on);
+    final row1 = <Widget>[
+      _tsKey('복사', () => combo('c'), accent: true),
+      _tsKey('붙여넣기', () => combo('v'), accent: true),
+      _tsKey('Win+Tab', () {
+        TsTouch.lightHaptic();
+        TsTouch.combo(inputModel, 'VK_TAB', win: true);
       }),
-      wrap('Tab', () {
-        inputModel.inputKey('VK_TAB');
-      }),
-      wrap('Home', () {
-        inputModel.inputKey('VK_HOME');
-      }),
-      wrap('End', () {
-        inputModel.inputKey('VK_END');
-      }),
-      wrap('Ins', () {
-        inputModel.inputKey('VK_INSERT');
-      }),
-      wrap('Del', () {
-        inputModel.inputKey('VK_DELETE');
-      }),
-      wrap('PgUp', () {
-        inputModel.inputKey('VK_PRIOR');
-      }),
-      wrap('PgDn', () {
-        inputModel.inputKey('VK_NEXT');
-      }),
-      // to-do: support PrtScr on Mac
-      if (isWin || isLinux)
-        wrap('PrtScr', () {
-          inputModel.inputKey('VK_SNAPSHOT');
-        }),
-      if (isWin || isLinux)
-        wrap('ScrollLock', () {
-          inputModel.inputKey('VK_SCROLL');
-        }),
-      if (isWin || isLinux)
-        wrap('Pause', () {
-          inputModel.inputKey('VK_PAUSE');
-        }),
-      if (isWin || isLinux)
-        // Maybe it's better to call it "Menu"
-        // https://en.wikipedia.org/wiki/Menu_key
-        wrap('Menu', () {
-          inputModel.inputKey('Apps');
-        }),
-      wrap('Enter', () {
-        inputModel.inputKey('VK_ENTER');
-      }),
-      SizedBox(width: 9999),
-      wrap('', () {
-        inputModel.inputKey('VK_LEFT');
-      }, icon: Icons.keyboard_arrow_left),
-      wrap('', () {
-        inputModel.inputKey('VK_UP');
-      }, icon: Icons.keyboard_arrow_up),
-      wrap('', () {
-        inputModel.inputKey('VK_DOWN');
-      }, icon: Icons.keyboard_arrow_down),
-      wrap('', () {
-        inputModel.inputKey('VK_RIGHT');
-      }, icon: Icons.keyboard_arrow_right),
-      wrap(isMac ? 'Cmd+C' : 'Ctrl+C', () {
-        sendPrompt(isMac, 'VK_C');
-      }),
-      wrap(isMac ? 'Cmd+V' : 'Ctrl+V', () {
-        sendPrompt(isMac, 'VK_V');
-      }),
-      wrap(isMac ? 'Cmd+S' : 'Ctrl+S', () {
-        sendPrompt(isMac, 'VK_S');
-      }),
+      toggle('Ctrl', inputModel.ctrl, () => inputModel.ctrl = !inputModel.ctrl),
+      toggle('Alt', inputModel.alt, () => inputModel.alt = !inputModel.alt),
+      toggle('Shift', inputModel.shift,
+          () => inputModel.shift = !inputModel.shift),
+      toggle(isMac ? 'Cmd' : 'Win', inputModel.command,
+          () => inputModel.command = !inputModel.command),
+      _tsKey('Esc', () => key('VK_ESCAPE')),
+      _tsKey('Tab', () => key('VK_TAB')),
+      _tsKey('', () => key('VK_LEFT'), icon: Icons.keyboard_arrow_left),
+      _tsKey('', () => key('VK_UP'), icon: Icons.keyboard_arrow_up),
+      _tsKey('', () => key('VK_DOWN'), icon: Icons.keyboard_arrow_down),
+      _tsKey('', () => key('VK_RIGHT'), icon: Icons.keyboard_arrow_right),
+      _tsKey('Del', () => key('VK_DELETE')),
+      _tsKey('Enter', () => key('VK_RETURN')),
+      _tsKey('', () => setState(() => _pin = !_pin),
+          active: _pin, icon: Icons.push_pin),
     ];
-    final space = size.width > 320 ? 4.0 : 2.0;
+    final row2 = <Widget>[
+      _tsKey('잘라내기', () => combo('x')),
+      _tsKey('실행 취소', () => combo('z')),
+      _tsKey('다시 실행', () => combo('y')),
+      _tsKey('전체 선택', () => combo('a')),
+      _tsKey('저장', () => combo('s')),
+      _tsKey('찾기', () => combo('f')),
+      _tsKey('Home', () => key('VK_HOME')),
+      _tsKey('End', () => key('VK_END')),
+      _tsKey('PgUp', () => key('VK_PRIOR')),
+      _tsKey('PgDn', () => key('VK_NEXT')),
+      _tsKey('Ins', () => key('VK_INSERT')),
+      for (var i = 1; i <= 12; ++i) _tsKey('F$i', () => key('VK_F$i')),
+      if (isWin || isLinux) _tsKey('PrtScr', () => key('VK_SNAPSHOT')),
+      if (isWin || isLinux) _tsKey('Menu', () => key('Apps')),
+    ];
     // 500 ms is long enough for this widget to be built!
     Future.delayed(Duration(milliseconds: 500), () {
       _updateRect();
     });
+    Widget scrollRow(List<Widget> keys) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(children: keys),
+        );
     return Container(
         key: _key,
-        color: Color(0xAA000000),
-        padding: EdgeInsets.only(
-            top: _keyboardVisibilityController.isVisible ? 24 : 4, bottom: 8),
-        child: Wrap(
-          spacing: space,
-          runSpacing: space,
-          children: <Widget>[SizedBox(width: 9999)] +
-              modifiers +
-              keys +
-              (_fn ? fn : []) +
-              (_more ? more : []),
-        ));
+        width: size.width,
+        color: const Color(0xE6202020),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_more) scrollRow(row2),
+          Row(children: [
+            Expanded(child: scrollRow(row1)),
+            _tsKey('', () => setState(() => _more = !_more),
+                active: _more, icon: Icons.more_horiz),
+          ]),
+        ]));
+  }
+
+  Widget _tsKey(String text, VoidCallback onPressed,
+      {bool active = false, bool accent = false, IconData? icon}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      child: TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6.0),
+            ),
+            backgroundColor: active
+                ? MyTheme.accent
+                : (accent ? MyTheme.accent80 : const Color(0x33FFFFFF)),
+          ),
+          child: icon != null
+              ? Icon(icon, size: 20, color: Colors.white)
+              : Text(text,
+                  style: const TextStyle(color: Colors.white, fontSize: 14)),
+          onPressed: onPressed),
+    );
   }
 }
 
