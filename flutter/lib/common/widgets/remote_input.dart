@@ -545,6 +545,7 @@ class _RawTouchGestureDetectorRegionState
       // One-finger scroll only when turned on in the gesture panel; off, the
       // finger only moves the view (no accidental scrolling).
       if (rest != Offset.zero && TsTouch.oneScroll) {
+        if (!_tsOneScrolled) _tsScrollAt(d.localPosition);
         _tsOneScrolled = true;
         _tsScroll.update(rest);
       }
@@ -591,6 +592,13 @@ class _RawTouchGestureDetectorRegionState
   // or rejected by the gesture arena. Without this, the flag can remain
   // stuck in the "started" state and cause issues such as the Magic Mouse
   // double-click problem on iPad with magic mouse.
+  /// Touch mode: put the PC pointer under the finger before scrolling, so
+  /// the part of the page being touched is what scrolls. Mouse mode keeps
+  /// the pointer where it is.
+  void _tsScrollAt(Offset local) {
+    if (handleTouch) ffi.cursorModel.move(local.dx, local.dy);
+  }
+
   onOneFingerPanCancel() {
     _touchModePanStarted = false;
     _tsViewPan = false;
@@ -689,6 +697,7 @@ class _RawTouchGestureDetectorRegionState
         } else if (_tsTwoAccum.distance > 14 && (d.scale - 1).abs() < 0.15) {
           // a swipe whose finger gap drifts a little is still a scroll
           _tsTwoMode = 1;
+          _tsScrollAt(d.localFocalPoint);
           _tsScroll.update(_tsTwoAccum);
           return;
         } else if ((d.scale - 1).abs() > 0.15) {
@@ -696,6 +705,7 @@ class _RawTouchGestureDetectorRegionState
           _scale = 1;
         } else if (_tsTwoAccum.distance > 14) {
           _tsTwoMode = 1;
+          _tsScrollAt(d.localFocalPoint);
           _tsScroll.update(_tsTwoAccum);
           return;
         } else {

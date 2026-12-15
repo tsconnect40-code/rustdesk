@@ -1506,6 +1506,7 @@ impl<T: InvokeUiSession> Remote<T> {
         self.ts_auto_login_ready = None;
         self.ts_auto_login_deadline = None;
         if let Some((p, handles)) = self.ts_auto_login.take() {
+            log::info!("auto login: sending (peer handles os login: {})", handles);
             crate::client::auto_login(p, handles, self.handler.clone());
         }
     }
@@ -1837,6 +1838,7 @@ impl<T: InvokeUiSession> Remote<T> {
                         self.handler.handle_peer_info(pi);
                         if self.handler.is_default() && !self.handler.is_view_camera() {
                             let p = self.handler.lc.read().unwrap().should_auto_login();
+                            log::info!("auto login: armed {}", !p.is_empty());
                             if !p.is_empty() {
                                 let handles = crate::client::is_peer_handling_os_login(
                                     &peer_platform,
