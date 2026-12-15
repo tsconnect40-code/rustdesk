@@ -289,8 +289,13 @@ class _GestureHelpState extends State<GestureHelp> {
                               '길게 누르기 · 두 손가락 탭', '오른쪽 클릭'),
                           GestureInfo(width, GestureIcons.iconGesturePressHold,
                               '길게 누른 뒤 끌기', '드래그 (선택 · 창 옮기기)'),
-                          GestureInfo(width, GestureIcons.iconGestureFSwipeRight,
-                              '한 손가락 끌기', '화면 이동 · 끝에 닿으면 스크롤'),
+                          GestureInfo(
+                              width,
+                              GestureIcons.iconGestureFSwipeRight,
+                              '한 손가락 끌기',
+                              TsTouch.oneScroll
+                                  ? '화면 이동 · 끝에 닿으면 스크롤'
+                                  : '화면 이동 (확대했을 때)'),
                           ..._tsCommonCards(width),
                         ]
                       : [
@@ -349,6 +354,27 @@ class _GestureHelpState extends State<GestureHelp> {
               ),
               const Text('빠르게'),
             ]),
+          if (_touchMode)
+            Transform.translate(
+              offset: const Offset(-10.0, 0.0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Checkbox(
+                    value: TsTouch.oneScroll,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setState(() => TsTouch.setOneScroll(v));
+                    },
+                  ),
+                  InkWell(
+                    onTap: () => setState(
+                        () => TsTouch.setOneScroll(!TsTouch.oneScroll)),
+                    child: const Text('한 손가락 스크롤 (문서 볼 때)'),
+                  ),
+                ],
+              ),
+            ),
           Transform.translate(
             offset: const Offset(-10.0, 0.0),
             child: Row(

@@ -18,6 +18,8 @@ import 'package:flutter_hbb/models/platform_model.dart';
 
 const kTsTouchSpeedKey = 'ts-touch-speed';
 const kTsPalmRejectKey = 'ts-palm-reject';
+// Touch mode: one-finger drag also scrolls the PC (off = only moves the view).
+const kTsOneScrollKey = 'ts-one-scroll';
 // Phone volume keys in a remote session: '' = phone volume (default), 'page' = PgUp/PgDn, 'arrow' = Up/Down.
 const kTsVolumeKeysKey = 'ts-volume-keys';
 const kTsTouchSpeedMin = 50;
@@ -28,6 +30,7 @@ int _nowMs() => DateTime.now().millisecondsSinceEpoch;
 class TsTouch {
   static int speed = 100;
   static bool palmReject = false;
+  static bool oneScroll = false;
   static bool _loaded = false;
 
   /// Set by the mobile remote page; toggles the soft keyboard.
@@ -45,6 +48,7 @@ class TsTouch {
     if (s != null && s >= kTsTouchSpeedMin && s <= kTsTouchSpeedMax) {
       speed = s;
     }
+    oneScroll = bind.mainGetLocalOption(key: kTsOneScrollKey) == 'Y';
     final p = bind.mainGetLocalOption(key: kTsPalmRejectKey);
     if (p == 'Y') {
       palmReject = true;
@@ -70,6 +74,11 @@ class TsTouch {
   static void setPalmReject(bool v) {
     palmReject = v;
     bind.mainSetLocalOption(key: kTsPalmRejectKey, value: v ? 'Y' : 'N');
+  }
+
+  static void setOneScroll(bool v) {
+    oneScroll = v;
+    bind.mainSetLocalOption(key: kTsOneScrollKey, value: v ? 'Y' : 'N');
   }
 
   static double get gain => speed / 100.0;

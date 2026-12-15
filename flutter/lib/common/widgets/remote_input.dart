@@ -542,7 +542,9 @@ class _RawTouchGestureDetectorRegionState
     }
     if (_tsViewPan) {
       final rest = _tsPanView(d.delta);
-      if (rest != Offset.zero) {
+      // One-finger scroll only when turned on in the gesture panel; off, the
+      // finger only moves the view (no accidental scrolling).
+      if (rest != Offset.zero && TsTouch.oneScroll) {
         _tsOneScrolled = true;
         _tsScroll.update(rest);
       }
