@@ -4509,9 +4509,11 @@ pub fn auto_login(p: String, peer_handles_os_login: bool, interface: impl Interf
     std::thread::spawn(move || {
         activate_os(&interface, true);
         // tsconnect: called only once the screen is ready (see io_loop
-        // `ts_try_auto_login`); this is just for the lock screen picture to
-        // slide away after the click.
-        std::thread::sleep(Duration::from_millis(1500));
+        // `ts_try_auto_login`). The lock screen picture slides away after the
+        // click and the password box can take a while to show up (1.5 s was too
+        // short: the box stayed empty), so wait 2 s. No second click: it could
+        // take the focus away from the box.
+        std::thread::sleep(Duration::from_millis(2000));
         let mut msg_out = Message::new();
         msg_out.set_os_login(OSLogin {
             password: p,

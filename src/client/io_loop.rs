@@ -1765,8 +1765,9 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.ts_auto_login_ready = None;
                                 self.ts_auto_login_deadline = Some(now + Duration::from_secs(12));
                             } else {
-                                self.ts_auto_login_ready = Some(now + Duration::from_secs(1));
-                                self.ts_auto_login_deadline = Some(now + Duration::from_secs(12));
+                                // tsconnect: give a waking screen time before the click (1 s was too early)
+                                self.ts_auto_login_ready = Some(now + Duration::from_secs(2));
+                                self.ts_auto_login_deadline = Some(now + Duration::from_secs(13));
                             }
                         }
                     }

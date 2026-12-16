@@ -2517,6 +2517,7 @@ impl Connection {
             );
             return;
         }
+        log::info!("Auto login: typing the password at the logon or lock screen");
         let mut key_event = KeyEvent::new();
         key_event.mode = KeyboardMode::Legacy.into();
         key_event.press = true;
