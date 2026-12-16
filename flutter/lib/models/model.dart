@@ -963,6 +963,12 @@ class FfiModel with ChangeNotifier {
       showRelayHintDialog(sessionId, type, title, text, dialogManager, peerId);
     } else if (text == kMsgboxTextWaitingForImage) {
       showConnectedWaitingForImage(dialogManager, sessionId, type, title, text);
+    } else if (title == 'Privacy mode' &&
+        type == 'custom-nocancel' &&
+        (text == 'Enter privacy mode' || text == 'Exit privacy mode')) {
+      // tsconnect: the on/off state is an icon (PC: on the tab next to the
+      // connection icon; phone: top left of the screen), no popup. Failures
+      // still pop up.
     } else if (title == 'Privacy mode') {
       final hasRetry = evt['hasRetry'] == 'true';
       showPrivacyFailedDialog(

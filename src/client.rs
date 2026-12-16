@@ -2885,6 +2885,9 @@ pub struct LoginConfigHandler {
     pub enable_trusted_devices: bool,
     pub record_state: bool,
     pub record_permission: bool,
+    /// tsconnect: the peer had no real monitor at connect (closed laptop).
+    /// Virtual displays are remembered separately for that state.
+    pub ts_vd_headless: bool,
 }
 
 impl Deref for LoginConfigHandler {
@@ -3609,6 +3612,39 @@ impl LoginConfigHandler {
         }
         *self.custom_fps.lock().unwrap() = Some(fps as _);
         msg_out
+    }
+
+    /// tsconnect: remembered virtual displays for the peer's state at
+    /// connect: real monitor on, or none (closed laptop). Until changed, the
+    /// closed-laptop state uses the old shared "virtual-display" value (it
+    /// was mostly set for that) and the monitor-on state starts with none.
+    fn ts_vd_key(&self) -> &'static str {
+        if self.ts_vd_headless {
+            "virtual-display-off"
+        } else {
+            "virtual-display-on"
+        }
+    }
+
+    pub fn ts_vd_get(&self) -> String {
+        let v = self.get_option(self.ts_vd_key());
+        if v.is_empty() {
+            if self.ts_vd_headless {
+                self.get_option("virtual-display")
+            } else {
+                "".to_owned()
+            }
+        } else if v == "-" {
+            // set to none on purpose
+            "".to_owned()
+        } else {
+            v
+        }
+    }
+
+    pub fn ts_vd_set(&mut self, v: String) {
+        let k = self.ts_vd_key().to_owned();
+        self.set_option(k, if v.is_empty() { "-".to_owned() } else { v });
     }
 
     pub fn get_option(&self, k: &str) -> String {

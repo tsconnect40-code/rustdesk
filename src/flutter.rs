@@ -2003,12 +2003,12 @@ pub fn try_sync_peer_option(
 }
 
 pub(super) fn session_update_virtual_display(session: &FlutterSession, index: i32, on: bool) {
-    let virtual_display_key = "virtual-display";
-    let displays = session.get_option(virtual_display_key.to_owned());
+    // tsconnect: kept per peer state (real monitor on / closed laptop).
+    let displays = session.lc.read().unwrap().ts_vd_get();
     if !on {
         if index == -1 {
             if !displays.is_empty() {
-                session.set_option(virtual_display_key.to_owned(), "".to_owned());
+                session.lc.write().unwrap().ts_vd_set("".to_owned());
             }
         } else {
             let mut vdisplays = displays.split(',').collect::<Vec<_>>();
@@ -2022,10 +2022,11 @@ pub(super) fn session_update_virtual_display(session: &FlutterSession, index: i3
                 }
             }
             if vdisplays.len() != len {
-                session.set_option(
-                    virtual_display_key.to_owned(),
-                    vdisplays.join(",").to_owned(),
-                );
+                session
+                    .lc
+                    .write()
+                    .unwrap()
+                    .ts_vd_set(vdisplays.join(",").to_owned());
             }
         }
     } else {
@@ -2042,10 +2043,11 @@ pub(super) fn session_update_virtual_display(session: &FlutterSession, index: i3
             }
         }
         if vdisplays.len() != len {
-            session.set_option(
-                virtual_display_key.to_owned(),
-                vdisplays.join(",").to_owned(),
-            );
+            session
+                .lc
+                .write()
+                .unwrap()
+                .ts_vd_set(vdisplays.join(",").to_owned());
         }
     }
 }

@@ -1521,7 +1521,7 @@ impl<T: InvokeUiSession> Remote<T> {
         }
         let mut sent = 0;
         let lc = self.handler.lc.read().unwrap();
-        let displays = lc.get_option("virtual-display");
+        let displays = lc.ts_vd_get();
         // tsconnect: the Amyuni driver only knows "add one more", so restoring
         // the remembered count on top of displays that already exist (another
         // viewer's, or the headless one of a closed laptop) kept adding more.
@@ -1834,6 +1834,31 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.handler.lc.write().unwrap().handle_peer_info(&pi);
                                 return false;
                             }
+                        }
+                        // tsconnect: count the real monitors (all displays minus
+                        // virtual ones) before any virtual display is restored.
+                        {
+                            let virt = if self.peer_info.idd_impl == "amyuni_idd" {
+                                self.peer_info.amyuni_count
+                            } else {
+                                serde_json::from_str::<HashMap<String, serde_json::Value>>(
+                                    &pi.platform_additions,
+                                )
+                                .ok()
+                                .and_then(|m| {
+                                    m.get("rustdesk_virtual_displays")
+                                        .and_then(|v| v.as_array().map(|a| a.len()))
+                                })
+                                .unwrap_or(0)
+                            };
+                            let headless = pi.displays.len() <= virt;
+                            log::info!(
+                                "virtual display: {} displays, {} virtual, headless {}",
+                                pi.displays.len(),
+                                virt,
+                                headless
+                            );
+                            self.handler.lc.write().unwrap().ts_vd_headless = headless;
                         }
                         self.handler.handle_peer_info(pi);
                         if self.handler.is_default() && !self.handler.is_view_camera() {

@@ -188,6 +188,16 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
                     height: themeConf.iconSize,
                   ).paddingOnly(right: 5),
                 ),
+                // tsconnect: privacy mode shown here instead of a popup.
+                if (_tsPrivacyOn(key))
+                  Tooltip(
+                    message: '화면 가리기 켜짐\n상대 PC 화면이 가려져 있어요',
+                    child: Icon(
+                      Icons.visibility_off,
+                      size: themeConf.iconSize,
+                      color: MyTheme.accent,
+                    ).paddingOnly(right: 5),
+                  ),
                 label,
                 unreadMessageCountBuilder(UnreadChatCountState.find(key))
                     .marginOnly(left: 4),
@@ -625,4 +635,13 @@ class _RelativeMouseModeHint extends StatelessWidget {
       );
     });
   }
+}
+
+/// tsconnect: whether the tab's session has privacy mode on (read inside
+/// the tab's Obx, so the icon follows the state).
+bool _tsPrivacyOn(String id) {
+  if (!Get.isRegistered<RxString>(tag: PrivacyModeState.tag(id))) {
+    return false;
+  }
+  return PrivacyModeState.find(id).value.isNotEmpty;
 }

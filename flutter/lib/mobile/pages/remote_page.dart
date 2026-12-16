@@ -838,6 +838,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
             ),
+            // tsconnect: connection (shield) and privacy icons, like the PC tab.
+            Positioned(
+              top: 8,
+              left: 8,
+              child: _TsStatusIcons(id: widget.id),
+            ),
             Obx(() {
               final chatKeyboardRequested =
                   gFFI.chatModel.softKeyboardRequested.value;
@@ -1659,5 +1665,87 @@ class FABLocation extends FloatingActionButtonLocation {
   Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
     final offset = location.getOffset(scaffoldGeometry);
     return Offset(offset.dx + offsetX, offset.dy + offsetY);
+  }
+}
+
+/// tsconnect: small icons at the top left of the remote screen: the
+/// connection shield (always) and the privacy icon (while it is on). Tap for
+/// details.
+class _TsStatusIcons extends StatelessWidget {
+  final String id;
+  const _TsStatusIcons({required this.id});
+
+  bool get _ready =>
+      Get.isRegistered<ConnectionType>(tag: ConnectionTypeState.tag(id)) &&
+      Get.isRegistered<RxString>(tag: PrivacyModeState.tag(id));
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) return const SizedBox.shrink();
+    return Obx(() {
+      final conn = ConnectionTypeState.find(id);
+      if (!conn.isValid()) return const SizedBox.shrink();
+      final privacy = PrivacyModeState.find(id).value.isNotEmpty;
+      return GestureDetector(
+        onTap: () => _showInfo(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.35),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            SvgPicture.asset(
+              'assets/${conn.secure.value}${conn.direct.value}.svg',
+              width: 16,
+              height: 16,
+            ),
+            if (privacy) ...[
+              const SizedBox(width: 6),
+              Icon(Icons.visibility_off, size: 16, color: MyTheme.accent),
+            ],
+          ]),
+        ),
+      );
+    });
+  }
+
+  void _showInfo(BuildContext context) {
+    final conn = ConnectionTypeState.find(id);
+    final secure = conn.secure.value == ConnectionType.strSecure;
+    final direct = conn.direct.value == ConnectionType.strDirect;
+    final privacy = PrivacyModeState.find(id).value.isNotEmpty;
+    var fp = '';
+    try {
+      fp = FingerprintState.find(id).value;
+    } catch (_) {}
+    if (fp.isEmpty) fp = 'N/A';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('연결 정보'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(getConnectionText(secure, direct, conn.stream_type.value)),
+            const SizedBox(height: 10),
+            Text(privacy
+                ? '화면 가리기 켜짐: 상대 PC 화면이 가려져 있어요'
+                : '화면 가리기 꺼짐'),
+            const SizedBox(height: 10),
+            Text('${translate('Fingerprint')}:',
+                style: const TextStyle(fontSize: 12)),
+            SelectableText(fp, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(translate('OK')),
+          ),
+        ],
+      ),
+    );
   }
 }
