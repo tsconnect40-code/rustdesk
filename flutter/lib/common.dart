@@ -2502,8 +2502,11 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
 
   if (isMobile && id != null) {
     final forceRelay = queryParameters["relay"] != null;
-    final password = queryParameters["password"];
-    final loginMethod = requestApproval ? 'request-approval' : '';
+    // tsconnect: home-screen shortcut "ask the password every time"
+    final tsAsk = queryParameters['ts-ask'] == '1';
+    final password = tsAsk ? null : queryParameters["password"];
+    final loginMethod =
+        requestApproval ? 'request-approval' : (tsAsk ? 'ts-ask-password' : '');
 
     // Determine connection type based on command
     if (command == '--file-transfer') {

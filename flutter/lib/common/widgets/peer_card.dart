@@ -886,6 +886,17 @@ abstract class BasePeerCard extends StatelessWidget {
     );
   }
 
+  // tsconnect: phone home-screen shortcut straight to this PC
+  @protected
+  MenuEntryBase<String> _tsHomeShortcutAction(Peer peer) {
+    return MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text('홈 화면에 추가', style: style),
+      proc: () => _tsHomeShortcutDialog(peer),
+      padding: menuPadding,
+      dismissOnClicked: true,
+    );
+  }
+
   @protected
   MenuEntryBase<String> _renameAction(String id) {
     return MenuEntryButton<String>(
@@ -1107,6 +1118,9 @@ class RecentPeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    if (isAndroid) {
+      menuItems.add(_tsHomeShortcutAction(peer));
+    }
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
     }
@@ -1149,6 +1163,9 @@ class FavoritePeerCard extends BasePeerCard {
     menuItems.add(MenuEntryDivider());
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isAndroid) {
+      menuItems.add(_tsHomeShortcutAction(peer));
     }
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
@@ -1193,6 +1210,9 @@ class DiscoveredPeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    if (isAndroid) {
+      menuItems.add(_tsHomeShortcutAction(peer));
+    }
 
     if (!favs.contains(peer.id)) {
       menuItems.add(_addFavAction(peer.id));
@@ -1229,6 +1249,9 @@ class AddressBookPeerCard extends BasePeerCard {
     menuItems.add(MenuEntryDivider());
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isAndroid) {
+      menuItems.add(_tsHomeShortcutAction(peer));
     }
     if (gFFI.abModel.current.canWrite()) {
       if (isMobile || isDesktop || isWebDesktop) {
@@ -1368,6 +1391,9 @@ class MyGroupPeerCard extends BasePeerCard {
     }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isAndroid) {
+      menuItems.add(_tsHomeShortcutAction(peer));
     }
     // menuItems.add(MenuEntryDivider());
     // menuItems.add(_renameAction(peer.id));
@@ -1632,4 +1658,113 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
       isViewCamera: isViewCamera,
       isTcpTunneling: isTcpTunneling,
       isRDP: isRDP);
+}
+
+// tsconnect: dialog for the phone home-screen shortcut (Android only).
+const _tsShortcutColors = <int>[
+  0xFF2F65BA, // blue
+  0xFF2E9E5B, // green
+  0xFFE0782F, // orange
+  0xFFC9403A, // red
+  0xFF7B4FC4, // purple
+  0xFF4A4F57, // gray
+];
+
+void _tsHomeShortcutDialog(Peer peer) {
+  final name = peer.alias.isNotEmpty ? peer.alias : peer.id;
+  final nameController = TextEditingController(text: name);
+  final textController =
+      TextEditingController(text: name.characters.take(1).toString());
+  var ask = true;
+  var color = _tsShortcutColors.first;
+  gFFI.dialogManager.show((setState, close, context) {
+    submit() async {
+      final label = nameController.text.trim();
+      final ok = await gFFI.invokeMethod('ts_pin_shortcut', {
+        'id': peer.id,
+        'label': label.isEmpty ? peer.id : label,
+        'text': textController.text.trim(),
+        'ask': ask,
+        'color': color,
+      });
+      close();
+      if (ok != true) showToast('이 폰에서는 바로가기를 만들 수 없어요');
+    }
+
+    return CustomAlertDialog(
+      title: const Text('홈 화면에 추가'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: nameController,
+            decoration: const InputDecoration(labelText: '아이콘 이름'),
+          ),
+          TextField(
+            controller: textController,
+            maxLength: 2,
+            decoration: const InputDecoration(labelText: '아이콘 글자 (1~2자)'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              for (final c in _tsShortcutColors)
+                GestureDetector(
+                  onTap: () => setState(() => color = c),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: c == color ? Colors.white : Colors.transparent,
+                          width: 3),
+                      boxShadow: c == color
+                          ? [BoxShadow(color: Color(c), blurRadius: 4)]
+                          : null,
+                    ),
+                    child: c == color
+                        ? Center(
+                            child: Text(
+                              textController.text.characters
+                                  .take(2)
+                                  .toString(),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11),
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: ask,
+            onChanged: (v) => setState(() => ask = v ?? true),
+            title: const Text('연결 비밀번호 매번 직접 입력'),
+            subtitle: const Text('끄면 저장된 비밀번호로 바로 연결돼요'),
+          ),
+          Text(
+            '잠긴 PC 자동 로그인은 그 PC의 자동 로그인 설정을 따로 따라요.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+          ),
+        ],
+      ),
+      actions: [
+        dialogButton('Cancel', onPressed: close, isOutline: true),
+        dialogButton('OK', onPressed: submit),
+      ],
+      onSubmit: submit,
+      onCancel: close,
+    );
+  });
 }

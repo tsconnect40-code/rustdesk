@@ -15,7 +15,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.Icon
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.os.Bundle
 import android.os.Build
 import android.os.IBinder
@@ -422,6 +430,9 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
 
+                }
+                "ts_pin_shortcut" -> {
+                    result.success(tsPinShortcut(call.arguments as? Map<*, *>))
                 }
                 "ts_edge_guard" -> {
                     tsEdgeGuard = call.arguments as? Boolean ?: false
@@ -1073,5 +1084,48 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         stopService(Intent(this, FloatingWindowService::class.java))
+    }
+
+    // tsconnect: pin a home-screen shortcut that connects straight to one PC.
+    // The shortcut opens rustdesk://connection/new/<id> (?ts-ask=1 = ask the
+    // connection password every time). Icon: the chosen color with 1-2 letters.
+    private fun tsPinShortcut(args: Map<*, *>?): Boolean {
+        if (args == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            val id = (args["id"] as? String)?.trim().orEmpty()
+            if (id.isEmpty()) return false
+            val label = (args["label"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: id
+            val text = (args["text"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: label.take(1)
+            val ask = args["ask"] as? Boolean ?: true
+            val color = (args["color"] as? Number)?.toInt() ?: 0xFF2F65BA.toInt()
+            val sm = getSystemService(ShortcutManager::class.java) ?: return false
+            if (!sm.isRequestPinShortcutSupported) return false
+            val uri = Uri.Builder().scheme("rustdesk").authority("connection")
+                .path("/new/$id").apply { if (ask) appendQueryParameter("ts-ask", "1") }.build()
+            val intent = Intent(Intent.ACTION_VIEW, uri).setPackage(packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // adaptive icon: full-bleed color, text inside the safe zone
+            val size = 216
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.drawColor(color)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.WHITE
+                typeface = Typeface.DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+                textSize = size * (if (text.length > 1) 0.24f else 0.32f)
+            }
+            canvas.drawText(text.take(2), size / 2f, size / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+            val info = ShortcutInfo.Builder(this, "ts-pc-$id-" + (if (ask) "ask" else "saved"))
+                .setShortLabel(label.take(20))
+                .setLongLabel(label)
+                .setIcon(Icon.createWithAdaptiveBitmap(bmp))
+                .setIntent(intent)
+                .build()
+            sm.requestPinShortcut(info, null)
+        } catch (e: Exception) {
+            Log.e(logTag, "ts_pin_shortcut: $e")
+            false
+        }
     }
 }
