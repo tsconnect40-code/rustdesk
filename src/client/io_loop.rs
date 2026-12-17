@@ -110,6 +110,8 @@ pub struct Remote<T: InvokeUiSession> {
     ts_auto_login_ready: Option<Instant>,
     ts_auto_login_deadline: Option<Instant>,
     ts_vd_wait: bool,
+    // tsconnect: RustDesk-driver virtual displays already on when we connected
+    ts_vd_existing: Vec<i64>,
 }
 
 #[derive(Default)]
@@ -168,6 +170,7 @@ impl<T: InvokeUiSession> Remote<T> {
             ts_auto_login_ready: None,
             ts_auto_login_deadline: None,
             ts_vd_wait: false,
+            ts_vd_existing: Vec::new(),
             cursor_dedupe: Default::default(),
             trusted_device: Default::default(),
         }
@@ -1537,6 +1540,12 @@ impl<T: InvokeUiSession> Remote<T> {
                 continue;
             }
             if let Ok(index) = d.parse::<i32>() {
+                // tsconnect: already on (RustDesk driver) -> turning it on again
+                // changes nothing, and auto login would wait for a display
+                // change that never comes.
+                if self.ts_vd_existing.contains(&(index as i64)) {
+                    continue;
+                }
                 let mut misc = Misc::new();
                 misc.set_toggle_virtual_display(ToggleVirtualDisplay {
                     display: index,
@@ -1760,9 +1769,11 @@ impl<T: InvokeUiSession> Remote<T> {
                         if self.ts_auto_login.is_some() {
                             let now = Instant::now();
                             if vd_sent > 0 {
-                                // wait for the new displays to come up (see PeerInfo below)
+                                // wait for the new displays to come up (see PeerInfo below);
+                                // if no display change shows up, go on after 5 s
+                                // (was: only the 13 s deadline -> ~15 s auto login)
                                 self.ts_vd_wait = true;
-                                self.ts_auto_login_ready = None;
+                                self.ts_auto_login_ready = Some(now + Duration::from_secs(5));
                                 self.ts_auto_login_deadline = Some(now + Duration::from_secs(12));
                             } else {
                                 // tsconnect: give a waking screen time before the click (1 s was too early)
@@ -1839,18 +1850,23 @@ impl<T: InvokeUiSession> Remote<T> {
                         // tsconnect: count the real monitors (all displays minus
                         // virtual ones) before any virtual display is restored.
                         {
-                            let virt = if self.peer_info.idd_impl == "amyuni_idd" {
-                                self.peer_info.amyuni_count
-                            } else {
+                            self.ts_vd_existing =
                                 serde_json::from_str::<HashMap<String, serde_json::Value>>(
                                     &pi.platform_additions,
                                 )
                                 .ok()
                                 .and_then(|m| {
-                                    m.get("rustdesk_virtual_displays")
-                                        .and_then(|v| v.as_array().map(|a| a.len()))
+                                    m.get("rustdesk_virtual_displays").and_then(|v| {
+                                        v.as_array().map(|a| {
+                                            a.iter().filter_map(|x| x.as_i64()).collect()
+                                        })
+                                    })
                                 })
-                                .unwrap_or(0)
+                                .unwrap_or_default();
+                            let virt = if self.peer_info.idd_impl == "amyuni_idd" {
+                                self.peer_info.amyuni_count
+                            } else {
+                                self.ts_vd_existing.len()
                             };
                             let headless = pi.displays.len() <= virt;
                             log::info!(

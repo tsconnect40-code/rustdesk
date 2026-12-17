@@ -9,12 +9,6 @@ pub(super) enum LoginMethod {
 
 impl LoginConfigHandler {
     pub(crate) fn set_login_method(&mut self, method: &str) -> bool {
-        // tsconnect: home-screen shortcut that asks the connection password
-        // every time (saved passwords are not used, and nothing is saved).
-        if method == "ts-ask-password" {
-            self.ts_ask_password = true;
-            return true;
-        }
         self.login_method = match method {
             "request-approval" => LoginMethod::RequestApproval,
             _ => return false,
@@ -27,9 +21,6 @@ impl LoginConfigHandler {
     }
 
     pub(crate) fn get_login_method(&self) -> &'static str {
-        if self.ts_ask_password {
-            return "ts-ask-password";
-        }
         match self.login_method {
             LoginMethod::Automatic => "",
             LoginMethod::RequestApproval => "request-approval",

@@ -48,6 +48,7 @@ import 'package:flutter_hbb/native/win32.dart'
 import 'package:flutter_hbb/native/common.dart'
     if (dart.library.html) 'package:flutter_hbb/web/common.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
+import 'package:flutter_hbb/common/widgets/login.dart' show loginDialog;
 
 final globalKey = GlobalKey<NavigatorState>();
 final navigationBarKey = GlobalKey();
@@ -2502,11 +2503,20 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
 
   if (isMobile && id != null) {
     final forceRelay = queryParameters["relay"] != null;
-    // tsconnect: home-screen shortcut "ask the password every time"
-    final tsAsk = queryParameters['ts-ask'] == '1';
-    final password = tsAsk ? null : queryParameters["password"];
-    final loginMethod =
-        requestApproval ? 'request-approval' : (tsAsk ? 'ts-ask-password' : '');
+    final password = queryParameters["password"];
+    final loginMethod = requestApproval ? 'request-approval' : '';
+
+    // tsconnect: home-screen shortcut set to check the TS account password
+    // first; the connection itself then works as usual (saved password).
+    if (queryParameters['ts-ask'] == '1') {
+      final pid = id;
+      Future.delayed(const Duration(milliseconds: 600), () async {
+        if (await tsAccountPasswordGate()) {
+          connect(Get.context!, pid, forceRelay: forceRelay);
+        }
+      });
+      return null;
+    }
 
     // Determine connection type based on command
     if (command == '--file-transfer') {
@@ -2772,6 +2782,90 @@ connect(BuildContext context, String id,
   FocusScopeNode currentFocus = FocusScope.of(context);
   if (!currentFocus.hasPrimaryFocus) {
     currentFocus.unfocus();
+  }
+}
+
+// tsconnect: ask the TS account password (checked by the server) before a
+// home-screen shortcut connects. True when it was right.
+Future<bool> tsAccountPasswordGate() async {
+  final user = gFFI.userModel.userName.value;
+  if (user.isEmpty) {
+    // logged out (30 days passed, or logged out by hand): logging in with the
+    // account password is the check itself.
+    return await loginDialog() == true &&
+        gFFI.userModel.userName.value.isNotEmpty;
+  }
+  final done = Completer<bool>();
+  final controller = TextEditingController();
+  String? errorText;
+  var busy = false;
+  gFFI.dialogManager.show((setState, close, context) {
+    finish(bool ok) {
+      close();
+      if (!done.isCompleted) done.complete(ok);
+    }
+
+    submit() async {
+      if (busy || controller.text.isEmpty) return;
+      setState(() {
+        busy = true;
+        errorText = null;
+      });
+      final e = await _tsVerifyAccountPassword(controller.text);
+      if (e == null) {
+        finish(true);
+      } else {
+        setState(() {
+          busy = false;
+          errorText = e;
+        });
+      }
+    }
+
+    return CustomAlertDialog(
+      title: const Text('계정 비밀번호'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$user 계정의 비밀번호를 입력하세요'),
+          TextField(
+            controller: controller,
+            obscureText: true,
+            autofocus: true,
+            decoration:
+                InputDecoration(labelText: '비밀번호', errorText: errorText),
+            onSubmitted: (_) => submit(),
+          ),
+          if (busy) const LinearProgressIndicator().marginOnly(top: 8),
+        ],
+      ),
+      actions: [
+        dialogButton('Cancel', onPressed: () => finish(false), isOutline: true),
+        dialogButton('OK', onPressed: submit),
+      ],
+      onSubmit: submit,
+      onCancel: () => finish(false),
+    );
+  });
+  return done.future;
+}
+
+/// null = right password, otherwise the message to show.
+Future<String?> _tsVerifyAccountPassword(String pw) async {
+  try {
+    final url = await bind.mainGetApiServer();
+    final resp = await http.post(Uri.parse('$url/api/ts-verify-password'),
+        headers: {...getHttpHeaders(), 'Content-Type': 'application/json'},
+        body: json.encode({'password': pw}));
+    if (resp.statusCode == 401) return '로그인이 만료됐어요. 다시 로그인해 주세요';
+    final body = json.decode(decode_http_response(resp));
+    if (body is Map && body['ok'] == true) return null;
+    final e = body is Map ? '${body['error'] ?? ''}' : '';
+    if (e.startsWith('Too many')) return '너무 많이 틀렸어요. 10분 뒤 다시 해 주세요';
+    return '비밀번호가 틀렸어요';
+  } catch (_) {
+    return '서버에 연결할 수 없어요';
   }
 }
 

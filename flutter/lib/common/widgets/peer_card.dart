@@ -1750,8 +1750,8 @@ void _tsHomeShortcutDialog(Peer peer) {
             controlAffinity: ListTileControlAffinity.leading,
             value: ask,
             onChanged: (v) => setState(() => ask = v ?? true),
-            title: const Text('연결 비밀번호 매번 직접 입력'),
-            subtitle: const Text('끄면 저장된 비밀번호로 바로 연결돼요'),
+            title: const Text('누를 때마다 계정 비밀번호 확인'),
+            subtitle: const Text('TS원격 로그인 계정의 비밀번호를 물어요. 끄면 바로 연결돼요'),
           ),
           Text(
             '잠긴 PC 자동 로그인은 그 PC의 자동 로그인 설정을 따로 따라요.',

@@ -2838,8 +2838,6 @@ pub struct LoginConfigHandler {
     password: Vec<u8>, // remember password for reconnect
     pub remember: bool,
     login_method: login_method::LoginMethod,
-    // tsconnect: ask the connection password every time (home-screen shortcut)
-    pub ts_ask_password: bool,
     config: PeerConfig,
     pub port_forward: (String, i32),
     /// This login's `multiplex`, filled with `port_forward` under the turn
@@ -2962,7 +2960,6 @@ impl LoginConfigHandler {
         self.id = id;
         self.conn_type = conn_type;
         self.login_method = Default::default();
-        self.ts_ask_password = false;
         if !login_method.is_empty() && !self.set_login_method(login_method) {
             log::warn!("Failed to initialize login method: {}", login_method);
         }
@@ -3719,9 +3716,7 @@ impl LoginConfigHandler {
         let password0 = config.password.clone();
         let remember = self.remember;
         let hash = self.hash.clone();
-        if self.ts_ask_password {
-            // tsconnect: typed by hand for this connection only; keep the saved one as it is
-        } else if remember && !self.skips_saved_password() {
+        if remember && !self.skips_saved_password() {
             // remember is true: use PeerConfig password or ui login
             // not sync shared password to recent
             if !password.is_empty()
@@ -3759,7 +3754,6 @@ impl LoginConfigHandler {
         {
             // sync connected password to personal ab automatically if it is not shared password
             if !self.skips_saved_password()
-                && !self.ts_ask_password
                 && !config.password.is_empty()
                 && !self.password_source.is_shared_ab(&password, &hash)
                 && !self.password_source.is_personal_ab(&password)
@@ -4772,21 +4766,19 @@ pub async fn handle_hash(
             lc.write().unwrap().password_source = PasswordSource::SharedAb(shared_password);
         }
     }
-    // tsconnect: shortcut set to ask the password every time -> no saved passwords
-    let ts_ask = lc.read().unwrap().ts_ask_password;
     // peer config password
-    if password.is_empty() && !ts_ask {
+    if password.is_empty() {
         password = lc.read().unwrap().config.password.clone();
         if !password.is_empty() {
             lc.write().unwrap().password_source = Default::default();
         }
     }
     // personal ab password
-    if password.is_empty() && !ts_ask {
+    if password.is_empty() {
         try_get_password_from_personal_ab(lc.clone(), &mut password);
     }
 
-    if password.is_empty() && !ts_ask {
+    if password.is_empty() {
         let p = crate::ui_interface::get_builtin_option(keys::OPTION_DEFAULT_CONNECT_PASSWORD);
         if !p.is_empty() {
             let mut hasher = Sha256::new();
