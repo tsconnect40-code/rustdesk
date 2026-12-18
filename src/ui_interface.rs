@@ -358,6 +358,13 @@ pub fn set_peer_flutter_option(id: String, name: String, value: String) {
 #[inline]
 pub fn set_peer_option(id: String, name: String, value: String) {
     let mut c = PeerConfig::load(&id);
+    // tsconnect: phone home-screen shortcut dialog turns on auto login, which
+    // needs "lock after session end" (a PeerConfig field, not an option).
+    if name == "ts-lock-after-session-end" {
+        c.lock_after_session_end.v = !value.is_empty();
+        c.store(&id);
+        return;
+    }
     if value.is_empty() {
         c.options.remove(&name);
     } else {

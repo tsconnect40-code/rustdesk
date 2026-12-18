@@ -1677,8 +1677,26 @@ void _tsHomeShortcutDialog(Peer peer) {
       TextEditingController(text: name.characters.take(1).toString());
   var ask = true;
   var color = _tsShortcutColors.first;
+  // auto login on a locked PC is a setting of the PC (not of the shortcut)
+  final osController = TextEditingController(
+      text: bind.mainGetPeerOptionSync(id: peer.id, key: 'os-password'));
+  var autoLogin =
+      bind.mainGetPeerOptionSync(id: peer.id, key: 'auto-login').isNotEmpty;
+  var scAuto = tsShortcutAutoOn(peer.id);
   gFFI.dialogManager.show((setState, close, context) {
     submit() async {
+      final os = osController.text.trim();
+      if (autoLogin && os.isEmpty) {
+        showToast('자동 로그인에 쓸 PC 비밀번호를 입력해 주세요');
+        return;
+      }
+      await bind.mainSetPeerOption(id: peer.id, key: 'os-password', value: os);
+      await bind.mainSetPeerOption(
+          id: peer.id, key: 'auto-login', value: autoLogin ? 'Y' : '');
+      if (autoLogin) {
+        await bind.mainSetPeerOption(
+            id: peer.id, key: 'ts-lock-after-session-end', value: 'Y');
+      }
       final label = nameController.text.trim();
       final ok = await gFFI.invokeMethod('ts_pin_shortcut', {
         'id': peer.id,
@@ -1753,8 +1771,37 @@ void _tsHomeShortcutDialog(Peer peer) {
             title: const Text('누를 때마다 계정 비밀번호 확인'),
             subtitle: const Text('TS원격 로그인 계정의 비밀번호를 물어요. 끄면 바로 연결돼요'),
           ),
+          if (scAuto)
+            Row(
+              children: [
+                const Expanded(child: Text('지금은 비밀번호 없이 자동 연결 중')),
+                TextButton(
+                  onPressed: () async {
+                    await tsShortcutAutoClear(peer.id);
+                    setState(() => scAuto = false);
+                    showToast('자동 입력을 해제했어요');
+                  },
+                  child: const Text('자동 입력 해제'),
+                ),
+              ],
+            ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: autoLogin,
+            onChanged: (v) => setState(() => autoLogin = v ?? false),
+            title: const Text('잠긴 PC 자동 로그인'),
+            subtitle: const Text('PC가 잠겨 있으면 Windows 비밀번호를 넣어 줘요. 연결을 끝내면 PC를 다시 잠가요'),
+          ),
+          if (autoLogin)
+            TextField(
+              controller: osController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                  labelText: 'PC(Windows) 로그인 비밀번호 또는 PIN'),
+            ),
           Text(
-            '잠긴 PC 자동 로그인은 그 PC의 자동 로그인 설정을 따로 따라요.',
+            '자동 로그인은 이 PC의 설정이라, 앱에서 바로 들어갈 때도 똑같이 적용돼요.',
             style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
           ),
         ],

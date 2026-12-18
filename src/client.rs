@@ -4523,6 +4523,10 @@ pub fn auto_login(p: String, peer_handles_os_login: bool, interface: impl Interf
     });
 }
 
+/// tsconnect: `OSLogin.username` marker: the PC (b18+) waits for its lock
+/// screen, wakes it and types the password itself.
+pub const TS_WAIT_AUTO_LOGIN: &str = "ts-wait";
+
 /// Windows and macOS peers from the 1.5.1 release handle `os_login`.
 pub fn is_peer_handling_os_login(platform: &str, version: &str) -> bool {
     (platform == crate::common::PLATFORM_WINDOWS || platform == crate::common::PLATFORM_MACOS)

@@ -2511,7 +2511,7 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     if (queryParameters['ts-ask'] == '1') {
       final pid = id;
       Future.delayed(const Duration(milliseconds: 600), () async {
-        if (await tsAccountPasswordGate()) {
+        if (await tsAccountPasswordGate(pid)) {
           connect(Get.context!, pid, forceRelay: forceRelay);
         }
       });
@@ -2785,10 +2785,34 @@ connect(BuildContext context, String id,
   }
 }
 
+// tsconnect: "다음부터 자동으로" ties a shortcut to the current login token
+// (only a fingerprint of it is kept, never the password). A new token (logout,
+// 30 days, admin kick) no longer matches, so the password is asked again.
+String _tsTokenMark() {
+  final t = bind.mainGetLocalOption(key: 'access_token');
+  if (t.isEmpty) return '';
+  var h = 0xcbf29ce484222325; // FNV-1a 64
+  for (final c in utf8.encode(t)) {
+    h = (h ^ c) * 0x100000001b3;
+  }
+  return h.toUnsigned(64).toRadixString(16);
+}
+
+String _tsAutoKey(String id) => 'ts-sc-auto-$id';
+
+bool tsShortcutAutoOn(String id) {
+  final m = bind.mainGetLocalOption(key: _tsAutoKey(id));
+  return m.isNotEmpty && m == _tsTokenMark();
+}
+
+Future<void> tsShortcutAutoClear(String id) =>
+    bind.mainSetLocalOption(key: _tsAutoKey(id), value: '');
+
 // tsconnect: ask the TS account password (checked by the server) before a
 // home-screen shortcut connects. True when it was right.
-Future<bool> tsAccountPasswordGate() async {
+Future<bool> tsAccountPasswordGate(String id) async {
   final user = gFFI.userModel.userName.value;
+  if (user.isNotEmpty && tsShortcutAutoOn(id)) return true;
   if (user.isEmpty) {
     // logged out (30 days passed, or logged out by hand): logging in with the
     // account password is the check itself.
@@ -2799,6 +2823,7 @@ Future<bool> tsAccountPasswordGate() async {
   final controller = TextEditingController();
   String? errorText;
   var busy = false;
+  var auto = false;
   gFFI.dialogManager.show((setState, close, context) {
     finish(bool ok) {
       close();
@@ -2813,6 +2838,8 @@ Future<bool> tsAccountPasswordGate() async {
       });
       final e = await _tsVerifyAccountPassword(controller.text);
       if (e == null) {
+        await bind.mainSetLocalOption(
+            key: _tsAutoKey(id), value: auto ? _tsTokenMark() : '');
         finish(true);
       } else {
         setState(() {
@@ -2836,6 +2863,14 @@ Future<bool> tsAccountPasswordGate() async {
             decoration:
                 InputDecoration(labelText: '비밀번호', errorText: errorText),
             onSubmitted: (_) => submit(),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: auto,
+            onChanged: (v) => setState(() => auto = v ?? false),
+            title: const Text('다음부터 자동으로'),
+            subtitle: const Text('로그아웃하기 전까지 이 바로가기는 묻지 않아요'),
           ),
           if (busy) const LinearProgressIndicator().marginOnly(top: 8),
         ],

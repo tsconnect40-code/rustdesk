@@ -110,6 +110,8 @@ pub struct Remote<T: InvokeUiSession> {
     ts_auto_login_ready: Option<Instant>,
     ts_auto_login_deadline: Option<Instant>,
     ts_vd_wait: bool,
+    // tsconnect: the PC (b18+) waits for its lock screen itself
+    ts_peer_waits: bool,
     // tsconnect: RustDesk-driver virtual displays already on when we connected
     ts_vd_existing: Vec<i64>,
 }
@@ -170,6 +172,7 @@ impl<T: InvokeUiSession> Remote<T> {
             ts_auto_login_ready: None,
             ts_auto_login_deadline: None,
             ts_vd_wait: false,
+            ts_peer_waits: false,
             ts_vd_existing: Vec::new(),
             cursor_dedupe: Default::default(),
             trusted_device: Default::default(),
@@ -1766,7 +1769,20 @@ impl<T: InvokeUiSession> Remote<T> {
                         self.handler.adapt_size();
                         let vd_sent = self.send_toggle_virtual_display_msg(peer).await;
                         self.send_toggle_privacy_mode_msg(peer).await;
-                        if self.ts_auto_login.is_some() {
+                        if self.ts_peer_waits && self.ts_auto_login.is_some() {
+                            // tsconnect b18: send at once; the PC waits until its displays
+                            // settle, wakes the lock screen and types the password itself.
+                            if let Some((p, _)) = self.ts_auto_login.take() {
+                                log::info!("auto login: sending, the peer waits for its lock screen");
+                                let mut msg_out = Message::new();
+                                msg_out.set_os_login(OSLogin {
+                                    username: crate::client::TS_WAIT_AUTO_LOGIN.to_owned(),
+                                    password: p,
+                                    ..Default::default()
+                                });
+                                allow_err!(peer.send(&msg_out).await);
+                            }
+                        } else if self.ts_auto_login.is_some() {
                             let now = Instant::now();
                             if vd_sent > 0 {
                                 // wait for the new displays to come up (see PeerInfo below);
@@ -1863,6 +1879,13 @@ impl<T: InvokeUiSession> Remote<T> {
                                     })
                                 })
                                 .unwrap_or_default();
+                            self.ts_peer_waits =
+                                serde_json::from_str::<HashMap<String, serde_json::Value>>(
+                                    &pi.platform_additions,
+                                )
+                                .ok()
+                                .and_then(|m| m.get("ts_wait_auto_login").and_then(|v| v.as_bool()))
+                                .unwrap_or(false);
                             let virt = if self.peer_info.idd_impl == "amyuni_idd" {
                                 self.peer_info.amyuni_count
                             } else {

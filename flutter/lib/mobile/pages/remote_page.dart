@@ -1182,22 +1182,29 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
     Widget toggle(String label, bool on, VoidCallback f) =>
         _tsKey(label, () => setState(f), active: on);
     final row1 = <Widget>[
+      // most used first: select all, copy, paste, move window
+      _tsKey('전체 선택', () => combo('a'), accent: true),
       _tsKey('복사', () => combo('c'), accent: true),
       _tsKey('붙여넣기', () => combo('v'), accent: true),
-      _tsKey('윈탭', () {
-        TsTouch.lightHaptic();
-        TsTouch.combo(inputModel, 'VK_TAB', win: true);
-      }, accent: true),
       // Win+Shift+Right: move the active window to the next monitor.
       _tsKey('창 이동', () {
         TsTouch.lightHaptic();
         TsTouch.combo(inputModel, 'VK_RIGHT', win: true, shift: true);
       }, accent: true),
+      _tsKey('Del', () => key('VK_DELETE')),
+      // single Windows key press (start menu), toggles ignored
+      if (!isMac)
+        _tsKey('Win', () {
+          TsTouch.lightHaptic();
+          TsTouch.combo(inputModel, 'Meta');
+        }),
+    ];
+    final row2 = <Widget>[
       toggle('Ctrl', inputModel.ctrl, () => inputModel.ctrl = !inputModel.ctrl),
       toggle('Alt', inputModel.alt, () => inputModel.alt = !inputModel.alt),
       toggle('Shift', inputModel.shift,
           () => inputModel.shift = !inputModel.shift),
-      toggle(isMac ? 'Cmd' : 'Win', inputModel.command,
+      toggle(isMac ? 'Cmd' : 'Win 누름', inputModel.command,
           () => inputModel.command = !inputModel.command),
       _tsKey('Esc', () => key('VK_ESCAPE')),
       _tsKey('Tab', () => key('VK_TAB')),
@@ -1205,16 +1212,10 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
       _tsKey('', () => key('VK_UP'), icon: Icons.keyboard_arrow_up),
       _tsKey('', () => key('VK_DOWN'), icon: Icons.keyboard_arrow_down),
       _tsKey('', () => key('VK_RIGHT'), icon: Icons.keyboard_arrow_right),
-      _tsKey('Del', () => key('VK_DELETE')),
       _tsKey('Enter', () => key('VK_RETURN')),
-      _tsKey('', () => setState(() => _pin = !_pin),
-          active: _pin, icon: Icons.push_pin),
-    ];
-    final row2 = <Widget>[
       _tsKey('잘라내기', () => combo('x')),
       _tsKey('실행 취소', () => combo('z')),
       _tsKey('다시 실행', () => combo('y')),
-      _tsKey('전체 선택', () => combo('a')),
       _tsKey('저장', () => combo('s')),
       _tsKey('찾기', () => combo('f')),
       _tsKey('Home', () => key('VK_HOME')),
@@ -1244,6 +1245,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
           if (_more) scrollRow(row2),
           Row(children: [
             Expanded(child: scrollRow(row1)),
+            _tsKey('', () => setState(() => _pin = !_pin),
+                active: _pin, icon: Icons.push_pin),
             _tsKey('', () => setState(() => _more = !_more),
                 active: _more, icon: Icons.more_horiz),
           ]),

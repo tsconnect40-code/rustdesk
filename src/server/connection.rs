@@ -1995,6 +1995,8 @@ impl Connection {
                 "is_installed".into(),
                 json!(crate::platform::is_installed()),
             );
+            // tsconnect b18: auto login waits for the lock screen here
+            platform_additions.insert("ts_wait_auto_login".into(), json!(true));
             if crate::platform::is_installed() {
                 platform_additions.extend(virtual_display_manager::get_platform_additions());
             }
@@ -2527,6 +2529,114 @@ impl Connection {
         CLICK_TIME.store(get_time(), Ordering::SeqCst);
         MOUSE_MOVE_TIME.store(get_time(), Ordering::SeqCst);
         self.input_key(key_event, true);
+    }
+
+    /// tsconnect b18: auto login done here instead of on timers in the client.
+    /// Waits until the displays stop changing (virtual displays coming up),
+    /// clicks the lock screen awake, waits for the password box and types,
+    /// checking for the lock screen before each step. Gives up after 15 s or
+    /// when the connection is gone (its input channel closes).
+    #[cfg(target_os = "windows")]
+    fn ts_spawn_auto_login(&self, password: String) {
+        let tx = self.tx_input.clone();
+        let conn_id = self.inner.id();
+        let name = self.lr.my_name.clone();
+        let argb = self.peer_argb;
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            let sig = || {
+                super::display_service::try_get_displays()
+                    .map(|v| {
+                        v.iter()
+                            .map(|d| {
+                                format!("{}:{}x{}@{:?}", d.name(), d.width(), d.height(), d.origin())
+                            })
+                            .collect::<Vec<_>>()
+                            .join("|")
+                    })
+                    .unwrap_or_default()
+            };
+            let at_lock = || {
+                let r = crate::platform::is_logon_screen();
+                if !r {
+                    log::info!("Auto login dropped, not at the logon or lock screen");
+                }
+                r
+            };
+            let mouse = |mask: i32, x: i32, y: i32| {
+                let mut me = MouseEvent::new();
+                me.mask = mask;
+                me.x = x;
+                me.y = y;
+                tx.send(MessageInput::Mouse(InputMouse {
+                    msg: me,
+                    conn_id,
+                    username: name.clone(),
+                    argb,
+                    simulate: true,
+                    show_cursor: false,
+                }))
+                .is_ok()
+            };
+            use crate::common::input::{MOUSE_BUTTON_LEFT, MOUSE_TYPE_DOWN, MOUSE_TYPE_UP};
+            let left_down = MOUSE_BUTTON_LEFT << 3 | MOUSE_TYPE_DOWN;
+            let left_up = MOUSE_BUTTON_LEFT << 3 | MOUSE_TYPE_UP;
+            let step = Duration::from_millis(250);
+            let mut last = sig();
+            'outer: loop {
+                // 1. displays unchanged for 1 s
+                let mut stable = Instant::now();
+                while stable.elapsed() < Duration::from_millis(1000) {
+                    if start.elapsed() > Duration::from_secs(15) {
+                        log::info!("Auto login dropped, the screen did not settle");
+                        return;
+                    }
+                    std::thread::sleep(step);
+                    let s = sig();
+                    if s != last {
+                        last = s;
+                        stable = Instant::now();
+                    }
+                }
+                if !at_lock() {
+                    return;
+                }
+                // 2. click the lock screen picture away (as the client used to)
+                for (m, x, y) in [(left_up, 0, 0), (0, 0, 0), (0, 3, 3), (left_down, 0, 0), (left_up, 0, 0)] {
+                    if !mouse(m, x, y) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                // 3. the password box takes up to ~1.5 s; start over if displays change meanwhile
+                let woke = Instant::now();
+                while woke.elapsed() < Duration::from_millis(1500) {
+                    std::thread::sleep(step);
+                    let s = sig();
+                    if s != last {
+                        last = s;
+                        continue 'outer;
+                    }
+                }
+                break;
+            }
+            if !at_lock() {
+                return;
+            }
+            log::info!(
+                "Auto login: typing the password at the logon or lock screen ({} ms)",
+                start.elapsed().as_millis()
+            );
+            let mut key_event = KeyEvent::new();
+            key_event.mode = KeyboardMode::Legacy.into();
+            key_event.press = true;
+            key_event.set_seq(password);
+            tx.send(MessageInput::Key((key_event.clone(), false))).ok();
+            key_event.set_control_key(ControlKey::Return);
+            CLICK_TIME.store(get_time(), Ordering::SeqCst);
+            MOUSE_MOVE_TIME.store(get_time(), Ordering::SeqCst);
+            tx.send(MessageInput::Key((key_event, true))).ok();
+        });
     }
 
     fn verify_h1(&self, h1: &[u8]) -> bool {
@@ -3404,7 +3514,16 @@ impl Connection {
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
                 Some(message::Union::OsLogin(login)) => {
                     if self.peer_keyboard_enabled() {
-                        self.type_auto_login_password(login.password).await;
+                        #[allow(unused_mut)]
+                        let mut waited = false;
+                        #[cfg(target_os = "windows")]
+                        if login.username == crate::client::TS_WAIT_AUTO_LOGIN {
+                            self.ts_spawn_auto_login(login.password.clone());
+                            waited = true;
+                        }
+                        if !waited {
+                            self.type_auto_login_password(login.password).await;
+                        }
                     }
                     self.update_auto_disconnect_timer();
                 }
