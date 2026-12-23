@@ -14,7 +14,10 @@ use hbb_common::{
     log,
     protobuf::Message as _,
     rendezvous_proto::ConnType,
-    tokio::time::{timeout, Duration, Instant},
+    tokio::{
+        self,
+        time::{timeout, Duration, Instant},
+    },
     ResultType, Stream,
 };
 
@@ -210,10 +213,10 @@ fn new_capture(id: &str) -> Capture {
     );
     // In memory only (never saved): look, don't touch; no sound; never lock the
     // PC or turn on privacy mode when this short connection ends.
-    lc.config.view_only.v = true;
-    lc.config.disable_audio.v = true;
-    lc.config.lock_after_session_end.v = false;
-    lc.config.privacy_mode.v = false;
+    lc.get_config().view_only.v = true;
+    lc.get_config().disable_audio.v = true;
+    lc.get_config().lock_after_session_end.v = false;
+    lc.get_config().privacy_mode.v = false;
     Capture {
         lc: Arc::new(RwLock::new(lc)),
         error: Default::default(),
