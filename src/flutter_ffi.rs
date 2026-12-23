@@ -2271,6 +2271,22 @@ pub fn cm_login_res(conn_id: i32, res: bool) {
     }
 }
 
+/// tsconnect build: screenshot every display of a peer without a window.
+/// Returns JSON: {"files": [...]} or {"error": "..."}.
+pub fn main_ts_capture(id: String, dir: String, prefix: String) -> String {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let r = crate::ts_capture::capture(id, dir, prefix, crate::ts_capture::DEFAULT_WIDTH);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let r: Result<Vec<String>, String> = {
+        let _ = (id, dir, prefix);
+        Err("not supported".to_owned())
+    };
+    match r {
+        Ok(files) => serde_json::json!({ "files": files }).to_string(),
+        Err(e) => serde_json::json!({ "error": e }).to_string(),
+    }
+}
+
 /// tsconnect build: ask the hidden connection manager window to show.
 pub fn main_ts_request_show_cm() {
     crate::ui_interface::ts_request_show_cm();

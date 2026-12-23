@@ -461,6 +461,10 @@ pub fn core_main() -> Option<CoreMainAction> {
                 }
             }
             return None;
+        } else if args[0] == "--ts-capture" {
+            #[cfg(feature = "flutter")]
+            crate::ts_capture::run_cli(&args);
+            return None;
         } else if args[0] == "--get-id" {
             println!("{}", crate::ipc::get_id());
             return None;

@@ -24,6 +24,7 @@ import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
+import 'ts_capture.dart';
 import '../ts_mode.dart';
 import '../ts_home.dart';
 import '../../models/platform_model.dart';
@@ -378,6 +379,7 @@ class _PeerTabPageState extends State<PeerTabPage>
               addSelectionToFav(),
               addSelectionToAb(),
               editSelectionTags(),
+              if (isDesktop) captureSelection(),
             ],
           ),
         ),
@@ -390,6 +392,16 @@ class _PeerTabPageState extends State<PeerTabPage>
         )
       ],
     );
+  }
+
+  Widget captureSelection() {
+    final model = Provider.of<PeerTabModel>(context);
+    return _hoverAction(
+      context: context,
+      toolTip: '화면 캡처',
+      onTap: () => tsCapturePeers(model.selectedPeers.toList()),
+      child: Icon(Icons.photo_camera_outlined),
+    ).marginOnly(left: 6);
   }
 
   Widget deleteSelection() {
