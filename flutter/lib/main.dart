@@ -301,7 +301,13 @@ void runConnectionManagerScreen() async {
   final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
   gFFI.serverModel.hideCm = hide;
   // tsconnect build: start hidden; ServerModel shows it only when needed.
-  if (hide || kTsQuietCm) {
+  if (kTsQuietCm && !hide && isWindows) {
+    // The window is created hidden. Leave it untouched until it must be shown:
+    // setting it up (title bar, size, minimize) activates it for a moment and
+    // pulls the remote PC's fullscreen app (Chrome F11) out of fullscreen on
+    // every connection, including short screen captures.
+    _tsCmWindowPending = true;
+  } else if (hide || kTsQuietCm) {
     await hideCmWindow(isStartup: true);
   } else {
     await showCmWindow(isStartup: true);
@@ -312,8 +318,13 @@ void runConnectionManagerScreen() async {
 }
 
 bool _isCmReadyToShow = false;
+bool _tsCmWindowPending = false;
 
 showCmWindow({bool isStartup = false}) async {
+  if (_tsCmWindowPending) {
+    _tsCmWindowPending = false;
+    isStartup = true;
+  }
   if (isStartup) {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
         size: kConnectionManagerWindowSizeClosedChat, alwaysOnTop: true);
