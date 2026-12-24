@@ -82,7 +82,12 @@ impl Capturer {
         let mut adapter_desc1 = unsafe { mem::MaybeUninit::uninit().assume_init() };
         let mut gdi_capturer = None;
 
-        let mut res = if display.gdi {
+        // tsconnect: with "Capture screen using DirectX" off, don't open a DXGI
+        // duplication at all (the caller used to switch to GDI only afterwards).
+        // Opening it changes how Windows composes the screen and briefly breaks
+        // the layout of a fullscreen Chrome page on some PCs (4K portrait DID),
+        // on every connection and every screen capture.
+        let mut res = if display.gdi || !crate::codec::enable_directx_capture() {
             wrap_hresult(1)
         } else {
             let res = wrap_hresult(unsafe {
